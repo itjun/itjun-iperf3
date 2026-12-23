@@ -1,0 +1,113 @@
+version: '3'
+
+tasks:
+  go:mod:tidy:
+    summary: Runs `go mod tidy`
+    internal: true
+    run: once
+    cmds:
+      - go mod tidy
+
+  install:frontend:deps:
+    summary: Install frontend dependencies with bun
+    run: once
+    dir: frontend
+    sources:
+      - package.json
+      - bun.lock
+    generates:
+      - node_modules/.bin/vite
+    preconditions:
+      - sh: bun --version
+        msg: "需要 bun：curl -fsSL https://bun.sh/install | bash"
+    cmds:
+      - bun install
+
+  build:frontend:
+    label: build:frontend (DEV={{.DEV}} RUNNER=bun)
+    summary: Build the frontend project
+    run: once
+    dir: frontend
+    sources:
+      - "*"
+      - src/**/*
+      - public/**/*
+      - bindings/**/*
+    generates:
+      - dist/**/*
+    status:
+      - read -r mode < ../.task/frontend-mode && test "$mode" = '{{.SCRIPT}}'
+    deps:
+      - task: install:frontend:deps
+      - task: generate:bindings
+        vars:
+          BUILD_FLAGS:
+            ref: .BUILD_FLAGS
+          OBFUSCATED:
+            ref: .OBFUSCATED
+    cmds:
+      - task: frontend:run
+        vars:
+          SCRIPT: '{{.SCRIPT}}'
+      - mkdir -p ../.task && printf '%s\n' '{{.SCRIPT}}' > ../.task/frontend-mode
+    vars:
+      SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
+    env:
+      PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
+
+  frontend:run:
+    summary: Run a frontend script with bun
+    dir: frontend
+    cmds:
+      - bun run {{.SCRIPT}}
+    vars:
+      SCRIPT: "{{.SCRIPT}}"
+
+  generate:bindings:
+    summary: Generates bindings for the frontend
+    run: once
+    deps:
+      - task: go:mod:tidy
+    sources:
+      - internal/**/*.go
+      - internal/**/*.[jt]s
+      - exclude: internal/**/*_test.go
+      - frontend/bindings/**/*
+      - go.mod
+      - go.sum
+    generates:
+      - frontend/bindings/**/*
+    cmds:
+      - wails3 generate bindings -f '{{.BUILD_FLAGS}}' -clean=true{{if eq .OBFUSCATED "true"}} -obfuscated{{end}} -ts -i ./internal/app
+
+  generate:icons:
+    summary: Generates Windows `.ico` and Mac `.icns` from appicon.png.
+    run: once
+    dir: build
+    sources:
+      - "appicon.png"
+    generates:
+      - "darwin/icons.icns"
+      - "windows/icon.ico"
+    cmds:
+      - wails3 generate icons -input appicon.png -macfilename darwin/icons.icns -windowsfilename windows/icon.ico
+      - cmd: rm -f darwin/Assets.car
+        platforms: [darwin]
+
+  dev:frontend:
+    summary: Runs the frontend in development mode
+    deps:
+      - task: install:frontend:deps
+    cmds:
+      - task: frontend:dev
+
+  frontend:dev:
+    dir: frontend
+    cmds:
+      - bun run dev --port {{.VITE_PORT}} --strictPort
+
+  update:build-assets:
+    summary: Updates the build assets
+    dir: build
+    cmds:
+      - wails3 update build-assets -name "{{.APP_NAME}}" -binaryname "{{.APP_NAME}}" -config config.yml -dir .

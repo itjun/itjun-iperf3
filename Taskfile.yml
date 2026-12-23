@@ -1,0 +1,47 @@
+version: '3'
+
+vars:
+  APP_NAME: "itjun-iperf3"
+  BIN_DIR: "bin"
+  PACKAGE_MANAGER: bun
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+  GOOS: '{{.GOOS | default OS}}'
+
+includes:
+  common: ./build/Taskfile.yml
+  windows: ./build/windows/Taskfile.yml
+  darwin: ./build/darwin/Taskfile.yml
+  linux: ./build/linux/Taskfile.yml
+
+tasks:
+  wails:check:
+    summary: Ensure Wails CLI / go.mod / @wailsio/runtime versions match
+    cmds:
+      - bash ./scripts/check-wails-version.sh
+
+  iperf:fetch:
+    summary: 按 internal/iperfres/SHA256SUMS 下载并校验内置 iperf3（已就绪则跳过）
+    cmds:
+      - go run ./cmd/iperffetch
+
+  build:
+    summary: Builds the application
+    deps: [wails:check, iperf:fetch]
+    cmds:
+      - task: "{{.GOOS}}:build"
+
+  package:
+    summary: Packages a production build of the application
+    cmds:
+      - task: "{{.GOOS}}:package"
+
+  run:
+    summary: Runs the application
+    cmds:
+      - task: "{{.GOOS}}:run"
+
+  dev:
+    summary: Runs the application in development mode
+    deps: [wails:check]
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}

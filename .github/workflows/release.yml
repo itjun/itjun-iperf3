@@ -1,0 +1,173 @@
+name: Release
+
+# 打 v* tag 时触发：构建 Mac + Windows + Linux 三个平台包并发布到 GitHub Release。
+on:
+  push:
+    tags:
+      - "v*"
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  embedded:
+    name: Fetch embedded iperf3
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Install task
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@v3.53.1
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+
+      - name: Fetch iperf3
+        run: task iperf:fetch
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: embedded-bin
+          path: internal/iperfres/bin/
+          if-no-files-found: error
+
+  build:
+    name: Build ${{ matrix.artifact }}
+    needs: embedded
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            artifact: itjun-iperf3-${{ github.ref_name }}-mac-arm64.dmg
+          - os: windows-latest
+            artifact: itjun-iperf3-${{ github.ref_name }}-win-amd64.zip
+          - os: ubuntu-24.04
+            artifact: itjun-iperf3-${{ github.ref_name }}-linux-amd64.tar.gz
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: embedded-bin
+          path: internal/iperfres/bin
+
+      - name: Verify embedded binaries
+        shell: bash
+        run: |
+          set -e
+          ls -la internal/iperfres/bin
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          package-manager-cache: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: frontend/package.json
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libx11-dev
+
+      - name: Install wails3
+        shell: bash
+        run: |
+          WAILS_VER="$(go list -m -f '{{.Version}}' github.com/wailsapp/wails/v3)"
+          go mod download "github.com/wailsapp/wails/v3@${WAILS_VER}"
+          WAILS_DIR="$(go list -m -f '{{.Dir}}' github.com/wailsapp/wails/v3)"
+          go install -C "$WAILS_DIR" ./cmd/wails3
+
+      - name: Install task
+        run: |
+          go install github.com/go-task/task/v3/cmd/task@v3.53.1
+          echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+
+      - name: Add GOBIN to PATH
+        shell: bash
+        run: echo "$(go env GOPATH)/bin" >> $GITHUB_PATH
+
+      - name: Check Wails versions
+        shell: bash
+        run: ./scripts/check-wails-version.sh
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Build + package macOS arm64 app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          task darwin:package ARCH=arm64
+          task darwin:create:dmg DMG_OUTPUT="bin/$ARTIFACT"
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+
+      - name: Build Windows exe
+        if: runner.os == 'Windows'
+        shell: bash
+        run: task windows:build
+
+      - name: Package Windows exe
+        if: runner.os == 'Windows'
+        shell: bash
+        run: cd bin && 7z a "$ARTIFACT" itjun-iperf3.exe
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+
+      - name: Build Linux binary
+        if: runner.os == 'Linux'
+        shell: bash
+        run: task linux:build
+
+      - name: Package Linux binary
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          DIR="${ARTIFACT%.tar.gz}"
+          mkdir -p "bin/$DIR"
+          cp bin/itjun-iperf3 "bin/$DIR/itjun-iperf3"
+          cp build/linux/com.itjun.iperf3.desktop "bin/$DIR/"
+          cp build/appicon.png "bin/$DIR/itjun-iperf3.png"
+          tar -C bin -czf "bin/$ARTIFACT" "$DIR"
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: bin/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: itjun-iperf3-*
+          merge-multiple: true
+
+      - name: Publish release
+        run: gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" --generate-notes --verify-tag

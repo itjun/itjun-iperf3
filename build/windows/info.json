@@ -1,0 +1,15 @@
+{
+	"fixed": {
+		"file_version": "1.0.0"
+	},
+	"info": {
+		"0000": {
+			"ProductVersion": "1.0.0",
+			"CompanyName": "黄荣君",
+			"FileDescription": "基于 iperf3 的网络测速",
+			"LegalCopyright": "(c) 2026, 黄荣君",
+			"ProductName": "itjun-iperf3",
+			"Comments": "网络测速工具"
+		}
+	}
+}

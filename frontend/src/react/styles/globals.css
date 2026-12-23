@@ -1,0 +1,825 @@
+@import "tailwindcss";
+@import "./workspace.css";
+
+@custom-variant dark (&:where(.dark, .dark *, .board-mode, .board-mode *, .board-dialog, .board-dialog *, .board-http, .board-http *));
+
+/* shadcn 的语义色直接读取所在区域的色板，切换外观和大屏局部主题时一起更新。 */
+@theme inline {
+  --color-background: var(--color-canvas);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary-foreground: var(--color-on-accent);
+  --color-secondary: var(--color-raised);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted-foreground: var(--color-muted);
+  --color-accent-foreground: var(--color-on-accent);
+  --color-border: var(--color-line);
+  --color-input: var(--color-line-strong);
+  --color-ring: var(--color-accent-focus);
+  --color-destructive: var(--color-danger);
+  --color-destructive-foreground: var(--color-on-danger);
+}
+
+/* static：Tailwind 4 默认只输出被工具类引用到的变量，这里的 token 还会被
+   JS（lib/utils.ts readThemeColor）、内联样式和图表库直接读，必须全部落到 :root。 */
+@theme static {
+  /* 企微 ABC 外壳在 React 初始化前也可用。 */
+  --color-rail: #f7f6ee;
+  --color-sidebar: #fafaf7;
+  --color-canvas: #fffefa;
+  --color-surface: #fffefa;
+  --color-toolbar: #fffefa;
+  --color-raised: #fef8ec;
+  --color-item-hover: #f6f4ea;
+  --color-line: #e9e7da;
+  --color-rail-line: #e9e7da;
+  --color-line-veil: #e9e7da;
+  --meter-off: #f2ecde;
+  --color-card-track: #f2ecde;
+  --color-line-strong: #d4d0bc;
+  --color-ink: #20201c;
+  --color-nav-label: #20201c;
+  --color-item-selected-text: #915b09;
+  --color-nav-selected-text: #915b09;
+  --color-muted: #66655b;
+  --color-rail-label: #66655b;
+  --color-rail-icon: #66655b;
+  --color-nav-icon: #66655b;
+  --color-placeholder: rgba(32, 32, 28, 0.4);
+  --color-disabled: rgba(32, 32, 28, 0.26);
+  --color-rail-selected: #fef3dc;
+  --color-nav-selected: #fef3dc;
+  /* 企微会话选中：整行实蓝，左略深→右略浅，不淡出到透明 */
+  --color-nav-selected-gradient: linear-gradient(90deg, #fef3dc 0%, #fef3dc 100%);
+  --color-item-selected: #fef3dc;
+  --color-selection: #e7c36a;
+  --color-accent-soft: #fef3dc;
+  --color-accent-tint: #fef3dc;
+  --color-accent-veil: #fef3dc;
+  --color-info-soft: #fef3dc;
+  --color-info-soft-hover: #faf0d4;
+  --color-info-track: #f6e7c0;
+  --color-accent: #fcc96b;
+  --color-primary: #fcc96b;
+  --color-accent-hover: #e8b04a;
+  --color-primary-hover: #e8b04a;
+  --color-accent-active: #d9a03a;
+  --color-primary-active: #d9a03a;
+  --color-link: #9a6310;
+  --color-rail-selected-text: #e8971c;
+  --color-accent-focus: #915b09;
+  --color-info: #9a6310;
+  --color-chart-1: #e8971c;
+  --color-on-accent: #31230c;
+  --color-on-accent-hover: #31230c;
+  --color-on-danger: #ffffff;
+  --color-danger-fill: #ad352f;
+  --color-success: #2ba471;
+  --meter-ok: #2ba471;
+  --color-success-text: #006c45;
+  --color-success-soft: #e3f9e9;
+  --meter-warn: #e37318;
+  --color-warn: #954500;
+  --color-warn-soft: #fff1e9;
+  --color-warn-soft-hover: #ffe6d6;
+  --color-warn-track: #f3d9c8;
+  --meter-danger: #d54941;
+  --color-danger: #ad352f;
+  --color-danger-soft: #fff0ed;
+  --color-danger-soft-hover: #ffe3de;
+  --color-danger-track: #f5d5d0;
+  --color-io-read: #0080b0;
+  --color-chart-2: #0080b0;
+  --color-chart-gc: #0080b0;
+  --color-io-write: #c43695;
+  --color-chart-3: #c43695;
+  --color-heat-low: #fef8ec;
+  --color-heat-mid: #f6e0b0;
+  --color-heat-high: #e8c56a;
+  --color-chart-comparison: #8e56dd;
+  --color-category-yellow: #b38500;
+  --color-category-pink: #c43695;
+  --color-scrim: rgba(0, 0, 0, 0.6);
+  --color-tooltip: #2a241c;
+  --color-tooltip-text: #fffefa;
+  --color-graphite: #181818;
+  --color-graphite-text: #e8e8e8;
+  --color-rail-translucent: rgba(247, 246, 238, 0.6);
+  --color-shell-muted: #20201c;
+  --color-shell-accent: #2a1c08;
+  --code-comment: #a6a6a6;
+  --code-property: #41b8f2;
+  --code-string: #ffd36d;
+  --code-number: #c69cff;
+  --code-keyword: #ffb9b0;
+  --code-selection: #143975;
+  --code-active-line: #272b34;
+  /* 圆角四档（docs/design/specification.md §4.3）：浮层 6 / 表面 0（扁平化）/ 控件 4 / 标签 3 */
+  --radius-panel: 6px;
+  --radius-surface: 0;
+  --radius-control: 4px;
+  --radius-tag: 3px;
+  /* 网格内同类单元之间（监控图表、左右分栏） */
+  --gap-card: 8px;
+  /* 首页拖拽预览和空机柜的参考宽度（docs/design/specification.md §9） */
+  --host-rack-column: 280px;
+  /* 首页横向网格的主机卡最小列宽，列数由内容区宽度计算。 */
+  --host-rack-card-min: 240px;
+  /* 区块与区块之间（docs/design/specification.md §4.1）：Tailwind gap-section / space-y-section */
+  --spacing-section: 24px;
+  --gap-section: 24px;
+  /* 表格行高 / 表头高（docs/design/specification.md §4.4）：h-table-row / h-table-head，
+     业务里的虚拟表常量须与此同源 */
+  --spacing-table-row: 40px;
+  --spacing-table-head: 36px;
+  /* 系统字体栈（docs/design/specification.md §3.1）：Mac 排最前，英文 / 数字走 SF、中文落到苹方；
+     Windows 走 Segoe UI + 微软雅黑，Linux 走 Noto Sans CJK / 文泉驿。三端字形不同是有意为之。 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Micro Hei",
+    "Helvetica Neue", Arial, system-ui, sans-serif;
+  /* 等宽：用户在设置里选了等宽字体时由 state/settings.tsx 写入 --app-font-mono，
+     没选就回落到系统等宽栈。board.css / local.css / code-surface.tsx 直接引用 var(--font-mono) 会一起跟着变。 */
+  --font-mono: var(
+    --app-font-mono,
+    ui-monospace,
+    "SF Mono",
+    Menlo,
+    "Cascadia Mono",
+    Consolas,
+    "DejaVu Sans Mono",
+    "Noto Sans Mono CJK SC",
+    monospace
+  );
+  /* 动效（docs/design/specification.md §5）· 桌面端固定时值与缓动 */
+  --duration-base: 200ms;
+  --duration-moderate: 240ms;
+  --duration-slow: 280ms;
+  --ease-standard: cubic-bezier(0.38, 0, 0.24, 1);
+  --ease-out: cubic-bezier(0, 0, 0.15, 1);
+  --ease-in: cubic-bezier(0.82, 0, 1, 0.9);
+  --color-tab-selected-text: #915b09;
+  --color-rail-selected-label: #915b09;
+  --color-tab-selected: #fef3dc;
+  --color-nav-selected-icon: #e8971c;
+  --color-panel: #fef8ec;
+}
+
+/* 零阴影（docs/design/specification.md §2.5）：清空 Tailwind 阴影命名空间，shadow-sm / shadow-lg 等类不再生成 */
+@theme {
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+}
+
+/* 独立看板和应用内看板使用同一套深色角色。 */
+html.dark,
+html.board-http,
+.board-mode,
+.board-dialog {
+  --color-rail: #221f1a;
+  --color-sidebar: #2b2721;
+  --color-canvas: #161410;
+  --color-surface: #24201b;
+  --color-toolbar: #2e2a24;
+  --color-raised: #322e27;
+  --color-item-hover: #3a342c;
+  --color-line: #4a443b;
+  --color-rail-line: #4a443b;
+  --color-line-veil: #4a443b;
+  --meter-off: #3f392f;
+  --color-card-track: #3f392f;
+  --color-line-strong: #6e675c;
+  --color-ink: #f4efe6;
+  --color-nav-label: #f4efe6;
+  --color-item-selected-text: #f6d48a;
+  --color-nav-selected-text: #f6d48a;
+  --color-muted: #cbbfa8;
+  --color-rail-label: #cbbfa8;
+  --color-rail-icon: #cbbfa8;
+  --color-nav-icon: #cbbfa8;
+  --color-placeholder: rgba(244, 239, 230, 0.4);
+  --color-disabled: rgba(244, 239, 230, 0.26);
+  --color-rail-selected: #3a3018;
+  --color-nav-selected: #3a3018;
+  --color-nav-selected-gradient: linear-gradient(90deg, #3a3018 0%, #3a3018 100%);
+  --color-item-selected: #3a3018;
+  --color-selection: #a06a20;
+  --color-accent-soft: #3a3018;
+  --color-accent-tint: #3a3018;
+  --color-accent-veil: #3a3018;
+  --color-info-soft: #3a3018;
+  --color-info-soft-hover: #463a22;
+  --color-info-track: #5c4a28;
+  --color-accent: #fcc96b;
+  --color-primary: #fcc96b;
+  --color-accent-hover: #e8b04a;
+  --color-primary-hover: #e8b04a;
+  --color-accent-active: #f8dc9a;
+  --color-primary-active: #f8dc9a;
+  --color-link: #f0c36a;
+  --color-rail-selected-text: #e8971c;
+  --color-accent-focus: #f0c36a;
+  --color-info: #f0c36a;
+  --color-chart-1: #e8971c;
+  --color-on-accent: #31230c;
+  --color-on-accent-hover: #31230c;
+  --color-on-danger: #ffffff;
+  --color-danger-fill: #a03f46;
+  --color-success: #059465;
+  --meter-ok: #059465;
+  --color-success-text: #46bf96;
+  --color-success-soft: #193a2a;
+  --meter-warn: #cf6e2d;
+  --color-warn: #e8935c;
+  --color-warn-soft: #4f2a1d;
+  --color-warn-soft-hover: #562f21;
+  --color-warn-track: #70402e;
+  --meter-danger: #c64751;
+  --color-danger: #ec888e;
+  --color-danger-soft: #472324;
+  --color-danger-soft-hover: #4f2729;
+  --color-danger-track: #683638;
+  --color-io-read: #41b8f2;
+  --color-chart-2: #41b8f2;
+  --color-chart-gc: #41b8f2;
+  --color-io-write: #ff79cd;
+  --color-chart-3: #ff79cd;
+  --color-heat-low: #3a3018;
+  --color-heat-mid: #5c4520;
+  --color-heat-high: #7a5a28;
+  --color-chart-comparison: #c69cff;
+  --color-category-yellow: #ffd36d;
+  --color-category-pink: #ff79cd;
+  --color-scrim: rgba(0, 0, 0, 0.4);
+  --color-tooltip: #f4efe6;
+  --color-tooltip-text: #241c12;
+  --color-graphite: #181818;
+  --color-graphite-text: #e8e8e8;
+  --color-rail-translucent: rgba(34, 31, 26, 0.72);
+  --color-shell-muted: #f4efe6;
+  --color-shell-accent: #ffe7b0;
+  --color-tab-selected-text: #f6d48a;
+  --color-rail-selected-label: #f6d48a;
+  --color-tab-selected: #3a3018;
+  --color-nav-selected-icon: #e8971c;
+  --color-panel: #322c22;
+}
+
+
+/* 麦芽黄 --color-accent 只做填充。浅底文字改链接色，焦点环用 accent-focus。 */
+:is(.text-accent, .hover\:text-accent:hover, .hover\:text-accent-hover:hover) {
+  color: var(--color-link);
+}
+.bg-on-accent .text-accent {
+  color: var(--color-accent);
+}
+.host-rack-new-row[data-active="true"],
+.host-card:not([data-host-tone]).is-selected .host-card-name,
+.host-card-selection,
+.config-data-safety,
+.config-data-backup-location-action,
+.config-data-backup-action,
+.board-host__trend,
+.board-app-list .board-app-list__more:not(.is-critical, .is-unknown),
+.host-home-scroll-hint {
+  color: var(--color-link);
+}
+.host-home-scroll-hint:hover {
+  color: var(--color-ink);
+}
+:focus-visible,
+.settings-appearance input:focus-visible + .settings-appearance-frame {
+  outline-color: var(--color-accent-focus);
+}
+
+@layer base {
+  html,
+  body,
+  #app,
+  .react-root {
+    background-color: var(--color-canvas);
+  }
+
+  /* 壳是固定整窗，文档本身永不滚动；否则 macOS WKWebView 在内层滚到底时会把手势交给根文档做橡皮筋回弹，整窗（通栏 + 侧栏）跟着位移 */
+  html,
+  body {
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* 桌面界面默认不允许拖选文字；输入框和编辑区仍可正常选择、复制。 */
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable]:not([contenteditable="false"]) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  .react-root {
+    height: 100%;
+    margin: 0;
+    overflow: hidden;
+    color: var(--color-ink);
+    color-scheme: light;
+    accent-color: var(--color-accent);
+    font-family: var(--app-font-family, var(--font-sans));
+    font-size: var(--app-font-size, 14px);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* 挂在 body 上的下拉浮层（components/ui/popup.tsx）不在 .react-root 里，
+     字体、字号、色彩方案要自己接上，否则用户设置的字体 / 字号对它不生效。 */
+  .react-popup {
+    color: var(--color-ink);
+    color-scheme: light;
+    font-family: var(--app-font-family, var(--font-sans));
+    font-size: var(--app-font-size, 14px);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  html.dark .react-root,
+  html.dark .react-popup {
+    color-scheme: dark;
+  }
+
+  .react-root ::selection,
+  .react-popup ::selection {
+    background: var(--color-selection);
+    color: var(--color-ink);
+  }
+
+  /* 暗色选区底是可访问实蓝，正文 ink 半透明白不够 4.5:1，改实白字。 */
+  html.dark .react-root ::selection,
+  html.dark .react-popup ::selection,
+  html.board-http ::selection,
+  .board-mode ::selection,
+  .board-dialog ::selection {
+    color: #ffffff;
+  }
+
+  /* Linux 无系统阴影，在窗口边缘绘制细线；一级栏沿用自身色阶。 */
+  .react-root[data-os="linux"]::before,
+  .react-root[data-os="linux"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 100;
+    box-sizing: border-box;
+    pointer-events: none;
+    border: 1px solid var(--color-line);
+  }
+
+  .react-root[data-os="linux"]::after {
+    right: auto;
+    width: 72px;
+    border-color: var(--color-rail-line);
+    border-right: 0;
+  }
+}
+
+/* 放在层外，盖过后加载的组件样式。看板、终端、浮层、路径条都不出滚动条。 */
+html,
+html * {
+  scrollbar-width: none !important;
+}
+
+html::-webkit-scrollbar,
+html *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+/* 等宽区域禁用连字：用户选了 Maple Mono 这类带连字的字体时，-> != 等符号不会被拼成一个字形。
+   覆盖 Tailwind 的 font-mono 类、预检里走 --font-mono 的 code / kbd / samp / pre，以及 CodeMirror 编辑器。 */
+.font-mono,
+code,
+kbd,
+samp,
+pre,
+.cm-editor {
+  font-variant-ligatures: none;
+}
+
+/*
+  Tailwind 预检会把 border-width 清成 0。终端和代码区靠边框画光标与选区，
+  这里把它们从预检里拉回来。只在 React 样式进入页面时生效。
+*/
+.xterm,
+.xterm *,
+.cm-editor,
+.cm-editor * {
+  border-width: revert-layer;
+}
+
+.xterm,
+.xterm * {
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* 自绘顶栏空白：拖动窗口。macOS 双击这块区域会最大化或还原（跟系统「标题栏双击」偏好，默认是缩放）。
+   按钮、输入框等控件在下面单独标成 no-drag，单击仍然点得到。 */
+.drag-region {
+  --wails-draggable: drag;
+  -webkit-app-region: drag;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.no-drag,
+.drag-region :is(button, a, input, textarea, select, label, [role="button"]) {
+  --wails-draggable: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+/* 主机通栏与 B 区共用底色。 */
+.glass-chrome {
+  position: relative;
+  background-color: var(--color-sidebar);
+}
+
+.shell-app-toolbar {
+  background-color: var(--color-toolbar);
+}
+
+/* Only the native controller can enable this attribute; browser/HTTP surfaces stay solid. */
+html:is([data-window-material="mica"], [data-window-material="translucent"], [data-window-material="sidebar"]),
+html:is([data-window-material="mica"], [data-window-material="translucent"], [data-window-material="sidebar"]) body,
+html:is([data-window-material="mica"], [data-window-material="translucent"], [data-window-material="sidebar"]) #app,
+html:is([data-window-material="mica"], [data-window-material="translucent"], [data-window-material="sidebar"]) .react-root {
+  background-color: transparent;
+}
+
+/* Windows：云母优先。工具栏和二级栏透出云母，一级栏只留轻微层次，内容区仍实色。 */
+html[data-window-material="mica"] .glass-chrome,
+html[data-window-material="mica"] .workspace-sidebar {
+  background-color: transparent;
+}
+html[data-window-material="mica"] .module-rail {
+  background-color: rgba(0, 0, 0, 0.03);
+}
+html.dark[data-window-material="mica"] .module-rail {
+  background-color: rgba(0, 0, 0, 0.08);
+}
+/* 云母原生调用失败时的半透明：亚克力垫底，导航叠半透明色，内容区仍实色。 */
+html[data-window-material="translucent"] .glass-chrome {
+  background-color: transparent;
+}
+html[data-window-material="translucent"] :is(.module-rail, .workspace-sidebar) {
+  background-color: var(--color-rail-translucent);
+}
+/* macOS 原生磨砂只通过 A 区露出。 */
+html[data-window-material="sidebar"] .module-rail {
+  background-color: var(--color-rail-translucent);
+  --color-muted: var(--color-shell-muted);
+  --color-rail-label: var(--color-shell-muted);
+  --color-rail-icon: var(--color-shell-muted);
+  --color-accent: var(--color-shell-accent);
+}
+html[data-window-material="sidebar"] .shell-columns {
+  background-color: var(--color-canvas);
+}
+
+html:not(.dark) .workspace-sidebar .glass-chrome {
+  --color-muted: var(--color-nav-label);
+}
+html:not(.dark) .workspace-sidebar :is(.rail-item, .notify-navigation h3, .notify-channel-entry) svg {
+  color: var(--color-nav-icon);
+}
+html:not(.dark) .workspace-sidebar :is(.rail-item[aria-pressed="true"], .glass-chrome button[aria-current="page"]) svg {
+  color: var(--color-nav-selected-icon, var(--color-nav-selected-text));
+}
+
+/* C 区使用稳定的不透明底色，页内内容与工具标签共用自己的主题。 */
+.glass-chrome-main {
+  background-color: var(--color-surface);
+  overflow: hidden;
+}
+
+/* 表格与紧凑读数：同方向的小实线与曲线同色，数字用正文色。 */
+.io-readout-read, .io-readout-write { color: var(--color-ink); white-space: nowrap; }
+.io-readout-read::before, .io-readout-write::before {
+  content: "";
+  display: inline-block;
+  width: 0.65em;
+  height: 2px;
+  margin-inline-end: 0.3em;
+  vertical-align: middle;
+  background: var(--color-io-read);
+}
+.io-readout-write::before { background: var(--color-io-write); }
+
+/* 通栏输入框落在内容区底色上，路径条保持透明。 */
+.shell-app-toolbar .motion-field:not(.motion-field-quiet) {
+  @apply bg-surface;
+}
+
+/* 侧栏边缘平时靠底色区分，调宽时显示交互提示。 */
+.sidebar-splitter:hover .sidebar-splitter-line {
+  @apply -left-px w-0.5 bg-ring;
+}
+
+.sidebar-splitter.is-keyboard-navigation:focus-visible .sidebar-splitter-line {
+  @apply -left-px w-0.5 bg-accent;
+}
+
+.sidebar-splitter.is-active .sidebar-splitter-line {
+  @apply -left-[1.5px] w-[3px] bg-accent;
+}
+
+/* 工作台的滚动视口贴边，外壳负责控制溢出。 */
+.content-float {
+  @apply min-h-0 min-w-0 flex-1 overscroll-contain;
+  overflow: auto;
+}
+
+@utility surface-float {
+  @apply rounded-surface bg-card;
+}
+
+@utility gap-card {
+  gap: var(--gap-card);
+}
+
+/* ---------- 动效工具类（机柜面板规范 docs/design/specification.md §5） ---------- */
+
+@keyframes motion-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes motion-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes motion-axis-x-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes motion-axis-y-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes motion-axis-z-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes motion-axis-z-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes motion-menu-z-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes motion-menu-z-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@keyframes motion-drawer-in {
+  from {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes motion-drawer-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes motion-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.motion-fade-in {
+  animation: motion-fade-in var(--duration-base) var(--ease-out) both;
+}
+
+.motion-axis-x-in {
+  animation: motion-axis-x-in var(--duration-moderate) var(--ease-out) both;
+}
+
+.motion-axis-y-in {
+  animation: motion-axis-y-in var(--duration-moderate) var(--ease-out) both;
+}
+
+/* 锚点翻边时，浮层仍从靠近触发器的一侧展开。 */
+.motion-popup[data-placement="bottom"] { transform-origin: top left; }
+.motion-popup[data-placement="top"] { transform-origin: bottom left; }
+.motion-popup[data-placement="right"] { transform-origin: left center; }
+.motion-popup[data-placement="left"] { transform-origin: right center; }
+.motion-popup[data-open="false"] { pointer-events: none; }
+
+.motion-overlay {
+  opacity: 0;
+  transition: opacity var(--duration-base) linear;
+}
+
+.motion-overlay[data-open="true"],
+.motion-overlay[data-state="open"] {
+  opacity: 1;
+}
+
+.motion-overlay[data-open="false"],
+.motion-overlay[data-state="closed"] {
+  opacity: 0;
+}
+
+.motion-dialog-overlay[data-state="open"] {
+  animation: motion-fade-in var(--duration-base) linear both;
+}
+
+.motion-dialog-overlay[data-state="closed"] {
+  animation: motion-fade-out var(--duration-base) linear both;
+}
+
+.motion-dialog-content[data-state="open"] {
+  animation: motion-axis-z-in var(--duration-slow) var(--ease-out) both;
+}
+
+.motion-dialog-content[data-state="closed"] {
+  animation: motion-axis-z-out var(--duration-slow) var(--ease-in) both;
+}
+
+.motion-menu-panel {
+  transform-origin: top left;
+}
+
+.motion-menu-panel[data-open="true"] {
+  animation: motion-menu-z-in var(--duration-moderate) var(--ease-out) both;
+}
+
+.motion-menu-panel[data-open="false"] {
+  animation: motion-menu-z-out var(--duration-moderate) var(--ease-in) both;
+}
+
+.motion-drawer-panel[data-open="true"] {
+  animation: motion-drawer-in var(--duration-slow) var(--ease-out) both;
+}
+
+.motion-drawer-panel[data-open="false"] {
+  animation: motion-drawer-out var(--duration-slow) var(--ease-in) both;
+}
+
+.motion-notice-in {
+  animation: motion-notice-in var(--duration-slow) var(--ease-out) both;
+}
+
+/* 成功提示条到点淡出；时长须与 useFlashMessage 里的 MOTION_MS.base 一致 */
+.motion-notice-out {
+  animation: motion-fade-out var(--duration-base) var(--ease-in) both;
+}
+
+@utility motion-colors {
+  @apply transition-[color,background-color,border-color,opacity] duration-(--duration-base) ease-standard motion-reduce:transition-none;
+}
+
+/* 文本框、带前后缀的输入组和可编辑路径条共用一组状态。 */
+@utility motion-field {
+  @apply relative border border-transparent bg-secondary outline-none;
+  @apply transition-[border-color,box-shadow,background-color] duration-(--duration-base) ease-standard motion-reduce:transition-none;
+  box-shadow: 0 0 0 0 var(--color-accent-focus);
+
+  &:hover {
+    @apply border-border;
+  }
+  &.motion-field-quiet {
+    @apply border-transparent bg-transparent;
+  }
+  &.motion-field-quiet:not(.motion-field-active):not(:focus-within):hover {
+    @apply border-transparent bg-item-hover;
+  }
+  &.motion-field-on-raised {
+    @apply bg-surface;
+  }
+  &:focus,
+  &:focus-within,
+  &.motion-field-active,
+  &.motion-field-quiet:focus-within {
+    @apply z-[1] border-accent bg-surface;
+    box-shadow: 0 0 0 2px var(--color-accent-focus);
+  }
+}
+
+/* 磁盘扫描：胶囊圆点呼吸。短弧在 SVG 里用路径转动，不用 CSS transform（WebKit 会画成一条线）。时长见 specification.md §9「磁盘扇形图」。 */
+@keyframes scan-dot-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.scan-dot {
+  animation: scan-dot-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scan-dot {
+    animation: none !important;
+  }
+
+  .motion-fade-in,
+  .motion-axis-x-in,
+  .motion-axis-y-in,
+  .motion-notice-in,
+  .motion-notice-out,
+  .motion-dialog-overlay[data-state="open"],
+  .motion-dialog-overlay[data-state="closed"],
+  .motion-dialog-content[data-state="open"],
+  .motion-dialog-content[data-state="closed"],
+  .motion-menu-panel[data-open="true"],
+  .motion-menu-panel[data-open="false"],
+  .motion-drawer-panel[data-open="true"],
+  .motion-drawer-panel[data-open="false"] {
+    animation: none !important;
+  }
+
+  .motion-overlay {
+    transition: none !important;
+  }
+
+  .motion-dialog-content[data-state="open"],
+  .motion-dialog-content[data-state="closed"],
+  .motion-menu-panel,
+  .motion-drawer-panel {
+    transform: none !important;
+  }
+}

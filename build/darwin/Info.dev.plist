@@ -1,0 +1,40 @@
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+    <dict>
+        <key>CFBundlePackageType</key>
+            <string>APPL</string>
+        <key>CFBundleName</key>
+            <string>itjun-iperf3</string>
+        <key>CFBundleExecutable</key>
+            <string>itjun-iperf3</string>
+        <key>CFBundleIdentifier</key>
+            <string>com.itjun.iperf3</string>
+        <key>CFBundleVersion</key>
+            <string>0.0.0</string>
+        <key>CFBundleGetInfoString</key>
+            <string>基于 iperf3 的网络测速</string>
+        <key>CFBundleShortVersionString</key>
+            <string>0.0.0</string>
+        <key>CFBundleIconFile</key>
+            <string>icons</string>
+        <!-- 不用 CFBundleIconName：Assets.car 的 Clear 外观会把品牌蓝渲成灰；
+             Dock / Finder 改走彩色 icons.icns，保留图标原色。 -->
+        <key>LSMinimumSystemVersion</key>
+            <string>13.0.0</string>
+        <key>NSHighResolutionCapable</key>
+            <string>true</string>
+        <key>NSHumanReadableCopyright</key>
+            <string>(c) 2026, 黄荣君</string>
+        <key>NSLocalNetworkUsageDescription</key>
+            <string>需要访问局域网中的服务器，以便通过 SSH 连接并执行 iperf3 网络测速。</string>
+        <key>NSBonjourServices</key>
+        <array>
+            <string>_ssh._tcp</string>
+        </array>
+        <key>NSAppTransportSecurity</key>
+        <dict>
+            <key>NSAllowsLocalNetworking</key>
+            <true/>
+        </dict>
+    </dict>
+</plist>

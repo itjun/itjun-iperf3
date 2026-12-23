@@ -1,0 +1,39 @@
+name: "itjun-iperf3"
+arch: ${GOARCH}
+platform: "linux"
+version: ${PANEL_VERSION}
+section: "default"
+priority: "extra"
+maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
+description: "基于 iperf3 的网络测速"
+vendor: "黄荣君"
+homepage: "https://github.com/itjun/itjun-iperf3"
+license: "MIT"
+release: "1"
+
+contents:
+  - src: "./bin/itjun-iperf3"
+    dst: "/usr/local/bin/itjun-iperf3"
+  - src: "./build/appicon.png"
+    dst: "/usr/share/icons/hicolor/128x128/apps/itjun-iperf3.png"
+  - src: "./build/linux/com.itjun.iperf3.desktop"
+    dst: "/usr/share/applications/com.itjun.iperf3.desktop"
+
+depends:
+  - libgtk-4-1
+  - libwebkitgtk-6.0-4
+
+overrides:
+  rpm:
+    depends:
+      - gtk4
+      - webkitgtk6.0
+  archlinux:
+    depends:
+      - gtk4
+      - webkitgtk-6.0
+
+scripts:
+  preinstall: "./build/linux/nfpm/scripts/preinstall.sh"
+  postinstall: "./build/linux/nfpm/scripts/postinstall.sh"
+  postremove: "./build/linux/nfpm/scripts/postremove.sh"

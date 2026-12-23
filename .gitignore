@@ -1,0 +1,81 @@
+# --- 构建产物 ---
+/bin/
+build/*
+!build/config.yml
+!build/Taskfile.yml
+!build/appicon.svg
+!build/appicon.png
+!build/darwin/
+!build/windows/
+!build/linux/
+build/darwin/icons.icns
+build/darwin/Assets.car
+build/windows/icon.ico
+**/dist/
+*.app
+*.app.dSYM/
+*.syso
+*.dmg
+*.pkg
+
+# --- 依赖 ---
+**/node_modules/
+
+# --- 前端本地/生成 ---
+frontend/dist/
+frontend/node_modules/
+frontend/bindings/events/
+
+# --- 日志 / 编辑器 / OS ---
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+.history/
+
+# --- 环境与密钥 ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+id_ed25519
+*.p12
+*.mobileprovision
+
+# --- 测试 / 覆盖率 / 临时 ---
+coverage/
+*.out
+*.test
+/tmp/
+tmp/
+*.bak
+*.tmp
+*.orig
+*.rej
+
+# --- 本地 AI / 会话缓存 ---
+.zcode/
+.grok/
+.cursor/
+.claude/settings.local.json
+.agents/
+.codex/
+.mimosa/
+
+# --- 系统 / 压缩包杂项 ---
+__MACOSX/
+Thumbs.db
+Desktop.ini
+*.zip
+*.tar.gz
+
+# task 缓存
+.task/
+
+# 内置 iperf3 二进制（task iperf:fetch 产物）
+internal/iperfres/bin/iperf3-*
+internal/iperfres/bin/win64/

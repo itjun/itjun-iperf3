@@ -1,0 +1,45 @@
+# This file contains the configuration for this project.
+# When you update `info` or `fileAssociations`, run `wails3 task common:update:build-assets` to update the assets.
+# Note that this will overwrite any changes you have made to the assets.
+version: '3'
+
+# This information is used to generate the build assets.
+info:
+  companyName: "黄荣君" # The name of the company
+  productName: "itjun-iperf3" # The name of the application
+  productIdentifier: "com.itjun.iperf3" # The unique product identifier
+  description: "基于 iperf3 的网络测速" # The application description
+  copyright: "(c) 2026, 黄荣君" # Copyright text
+  comments: "网络测速工具" # Comments
+  version: "1.0.0" # The application version
+  # 故意不设 cfBundleIconName：macOS 26 Clear 外观会把 Assets.car 品牌蓝渲成灰。
+  # Dock / Finder 走 CFBundleIconFile（icons.icns）保留图标原色。
+
+# Dev mode configuration
+dev_mode:
+  root_path: .
+  log_level: warn
+  debounce: 1000
+  ignore:
+    dir:
+      - .git
+      - node_modules
+      - frontend
+      - bin
+    file:
+      - .DS_Store
+      - .gitignore
+      - .gitkeep
+      - "*_test.go"
+    watched_extension:
+      - "*.go"
+      - "*.js" # Watch for changes to JS/TS files included using the //wails:include directive.
+      - "*.ts" # The frontend directory will be excluded entirely by the setting above.
+    git_ignore: true
+  executes:
+    - cmd: wails3 build DEV=true
+      type: blocking
+    - cmd: wails3 task common:dev:frontend
+      type: background
+    - cmd: wails3 task run
+      type: primary
