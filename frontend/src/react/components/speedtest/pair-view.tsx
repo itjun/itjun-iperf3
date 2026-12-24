@@ -1,28 +1,22 @@
-import { ArrowLeftRight, ArrowRight, Check, Copy, Play, RefreshCw, Square, X } from "lucide-react";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Check, Play, RefreshCw, Square, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { api, type speedtest } from "@/api";
 import { FlashNotices } from "@/react/components/page";
-import { Badge } from "@/react/components/ui/badge";
 import { Button } from "@/react/components/ui/button";
 import { useFlashMessage } from "@/react/lib/use-flash-message";
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "../ui/dialog";
-import { SpeedGauge, SpeedTrend } from "./speed-gauge";
+import { DirectionResults } from "./speed-gauge";
 import { copyText } from "@/utils/clipboard";
 import { formatErr } from "@/utils/format";
 import { HostPicker } from "./host-picker";
 import {
-  RELATION_LABEL,
   fixedParams,
-  formatBps,
-  formatMs,
   endpointLabel,
   summaryText,
 } from "./format";
-import { LiveChart, StatStrip } from "./live-chart";
 import { PathCards, StatusLed } from "./path-cards";
 import { isFinished, speedtestStore, useSpeedtestRun, type PathRunState } from "./store";
-import { evaluate } from "./verdict";
-import { VerdictPanel } from "./verdict-panel";
+import { insight } from "./verdict";
 
 export const PHASE_LABEL: Record<string, string> = {
   pending: "待测试",
@@ -46,18 +40,6 @@ export const PATH_KIND_LABEL: Record<string, string> = {
   lan: "内网",
   wan: "外网",
 };
-
-export function Section({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="speedtest-section flex flex-col gap-3 [.speedtest-section+&]:border-t [.speedtest-section+&]:border-line [.speedtest-section+&]:pt-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
-        {extra}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 const PARAMS = fixedParams();
 const PROBE_PORT = 5201;
@@ -166,29 +148,22 @@ export function PairView() {
         params: run?.params || PARAMS,
         path: pathState.path,
         summary: pathState.summary,
-        verdict: evaluate({
-          summary: pathState.summary,
-          protocol: PARAMS.protocol,
-          path: pathState.path,
-          params: run?.params || PARAMS,
-        }),
+        insight: insight(pathState.summary, pathState.path),
       }),
     );
     flash.showToast("已复制测速结果");
   }
 
   const phase = detecting ? "探测中…" : step === 3 ? "路径不可用"
-    : !result ? "准备就绪" : active?.summary ? "平均速率"
+    : !result ? "准备就绪" : active?.status === "done" ? "平均速率"
     : result.phase === "running" ? "实时速率" : PHASE_LABEL[result.phase];
   const kind = active ? PATH_KIND_LABEL[active.kind] : "";
-  const caption = result
-    ? [kind, running ? Math.floor(active?.samples[active.samples.length - 1]?.t ?? 0) + " / " + PARAMS.duration + " 秒" : PHASE_LABEL[active?.status ?? result.phase]].join(" ")
-    : "TCP　/　1 并发　/　10 秒";
+  const caption = result ? kind : `TCP · 每方向 ${PARAMS.duration} 秒`;
 
   return (
-    <div className="speed-content">
+    <div className="speed-content" data-testing={step > 2}>
       <nav className="speed-steps" aria-label="测速步骤">
-        {["发送端 A", "接收端 B", "探测路径", "测速"].map((label, index) => (
+        {["主机 A", "主机 B", "探测路径", "测速"].map((label, index) => (
           <Fragment key={label}>
             {index > 0 && <i data-done={index < step} />}
             <button disabled={running || index + 1 >= step} aria-current={index + 1 === step ? "step" : undefined}
@@ -203,33 +178,23 @@ export function PairView() {
         <>
           <div className="mb-4 flex items-center justify-between gap-4">
             <h1 className="shrink-0">选择 {step === 1 ? "A" : "B"} 主机</h1>
-            {step === 1 ? <span className="text-muted">发送端</span> :
+            {step === 1 ? <span className="text-muted">先测 A → B，再测 B → A</span> :
               <button className="truncate text-accent" onClick={() => reset()}>A　{endpointLabel(a)}　重选</button>}
           </div>
           <HostPicker key={step} exclude={a} onPick={id => step === 1 ? reset(id) : detect(a, id)} />
         </>
       ) : (
         <div className="speed-test">
-          {a && b && <div className="speed-pair">
-            <button disabled={running} onClick={() => reset()} title={endpointLabel(a)}>{endpointLabel(a)}</button>
-            <ArrowRight className="shrink-0 text-accent" size={20} />
-            <button disabled={running} onClick={() => reset(a)} title={endpointLabel(b)}>{endpointLabel(b)}</button>
-            {!running && !detecting && <button className="swap" onClick={() => detect(b, a)}><ArrowLeftRight size={15} />交换方向</button>}
+          {result && result.paths.length > 1 && <div className="path-tabs">
+            {result.paths.map((p, index) => (
+              <button key={p.kind} disabled={running} aria-pressed={p === active}
+                onClick={() => setSelected(index)}>
+                {PATH_KIND_LABEL[p.kind]}　{PHASE_LABEL[p.status]}
+              </button>
+            ))}
           </div>}
-          <SpeedGauge phase={phase} caption={caption} path={active} />
-          {result && active ? (
-            <>
-              {result.paths.length > 1 && <div className="flex justify-center gap-4">
-                {result.paths.map((p, index) => (
-                  <button key={p.kind} disabled={running} className={p === active ? "text-accent" : "text-muted"}
-                    onClick={() => setSelected(index)}>
-                    {PATH_KIND_LABEL[p.kind]}　{p.summary ? formatBps(p.summary.ab) : PHASE_LABEL[p.status]}
-                  </button>
-                ))}
-              </div>}
-              <SpeedTrend path={active} duration={PARAMS.duration} />
-            </>
-          ) : (
+          <DirectionResults a={a} b={b} params={PARAMS} phase={phase} caption={caption} path={active} />
+          {!active && (
             <div className="flex flex-wrap justify-center gap-3">
               {detecting ? "正在探测内网和外网路径…" : running ? run.message :
                 paths.length ? paths.map(p => (
@@ -256,16 +221,15 @@ export function PairView() {
           </div>
           {!running && !detecting && <div className="mt-2 flex justify-center gap-5 text-accent">
             {result && <button onClick={() => reset()}>重选主机</button>}
-            {active?.summary && <button onClick={() => copyResult(active)}>复制结果</button>}
+            {active?.status === "done" && active.summary && <button onClick={() => copyResult(active)}>复制结果</button>}
             {report && <Dialog>
-              <DialogTrigger>{result ? "测速详情" : "路径详情"}</DialogTrigger>
+              <DialogTrigger>路径详情</DialogTrigger>
               <DialogContent className="w-[min(780px,94vw)]" aria-describedby={undefined}>
                 <div className="mb-3 flex items-center justify-between">
-                  <DialogTitle>{endpointLabel(a)} → {endpointLabel(b)}</DialogTitle>
+                  <DialogTitle>{endpointLabel(a)} ⇄ {endpointLabel(b)}</DialogTitle>
                   <DialogClose className="speed-icon" aria-label="关闭详情"><X size={18} /></DialogClose>
                 </div>
                 <div className="flex flex-col gap-4">
-                  {result?.paths.map(p => <PathResultPanel key={p.kind} pathState={p} params={PARAMS} onCopy={() => copyResult(p)} />)}
                   <PathCards report={report} />
                 </div>
               </DialogContent>
@@ -273,69 +237,6 @@ export function PairView() {
           </div>}
         </div>
       )}
-    </div>
-  );
-}
-
-function PathResultPanel({
-  pathState,
-  params,
-  onCopy,
-}: {
-  pathState: PathRunState;
-  params: speedtest.Params;
-  onCopy: () => void;
-}) {
-  const title = PATH_KIND_LABEL[pathState.kind] || pathState.kind || "测速";
-  const done = pathState.status === "done";
-  const verdict =
-    done && pathState.summary
-      ? evaluate({ summary: pathState.summary, protocol: params.protocol, path: pathState.path, params })
-      : null;
-  const pathInfo = pathState.path
-    ? `${RELATION_LABEL[pathState.path.relation] || pathState.path.relation} ${pathState.path.target.ip}`
-    : "";
-
-  return (
-    <div className="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-raised p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h4 className="text-sm font-semibold text-ink">{title}</h4>
-        <Badge variant={phaseTone(pathState.status)}>{PHASE_LABEL[pathState.status] || pathState.status}</Badge>
-        {pathInfo ? <span className="min-w-0 truncate text-xs text-muted">{pathInfo}</span> : null}
-        {done ? (
-          <Button variant="ghost" size="sm" className="ml-auto" onClick={onCopy}>
-            <Copy className="size-4" />
-            复制结果
-          </Button>
-        ) : null}
-      </div>
-      {pathState.message && pathState.status !== "running" && pathState.status !== "done" ? (
-        <p className={pathState.status === "failed" ? "text-sm text-danger" : "text-sm text-muted"}>
-          {pathState.message}
-        </p>
-      ) : null}
-      {!done && pathState.status === "pending" ? (
-        <p className="text-sm text-muted">等待前一组路径测试完成…</p>
-      ) : null}
-      {verdict ? <VerdictPanel verdict={verdict} /> : null}
-      {pathState.samples.length || pathState.summary ? (
-        <>
-          <StatStrip
-            samples={pathState.samples}
-            summary={pathState.summary}
-            protocol={params.protocol}
-            fallbackRtt={pathState.path?.rttMs}
-          />
-          <LiveChart samples={pathState.samples} height={220} />
-        </>
-      ) : null}
-      {pathState.summary && done ? (
-        <p className="text-xs text-muted tabular-nums">
-          {pathState.summary.ab > 0 ? `A→B 平均 ${formatBps(pathState.summary.ab)}` : ""}
-          {pathState.summary.ba > 0 ? `　B→A 平均 ${formatBps(pathState.summary.ba)}` : ""}
-          {pathState.summary.rttMs > 0 ? `　RTT ${formatMs(pathState.summary.rttMs)}` : ""}
-        </p>
-      ) : null}
     </div>
   );
 }

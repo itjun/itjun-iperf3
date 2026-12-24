@@ -38,9 +38,9 @@ function PathCard({
       <CardHeader className="justify-start">
         <StatusLed on={available} />
         <span className={cn("text-sm font-semibold", available ? "text-ink" : "text-muted")}>{title}</span>
-        {available ? <Badge variant="accent">将自动测试</Badge> : <Badge variant="neutral">不可用</Badge>}
+        {available ? <Badge variant="accent">可用</Badge> : <Badge variant="neutral">不可用</Badge>}
         <span className="ml-auto text-xs text-muted tabular-nums">
-          {available && summary.best ? `可连通 / RTT ${formatMs(summary.best.rttMs)}` : "不参与测速"}
+          {available && summary.best ? `可连通 / RTT ${formatMs(summary.best.rttMs)}` : "未连通"}
         </span>
       </CardHeader>
       {list.length === 0 ? (

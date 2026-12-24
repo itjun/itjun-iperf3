@@ -35,7 +35,8 @@ export const RELATION_LABEL: Record<string, string> = {
 export const DIRECTION_LABEL: Record<string, string> = {
   forward: "正向 A→B",
   reverse: "反向 B→A",
-  bidir: "双向",
+  bidir: "双向同时",
+  sequential: "双向依次",
 };
 
 export function endpointLabel(id: string): string {
@@ -67,13 +68,24 @@ export function paramsText(p: speedtest.Params): string {
   const parts = [
     (p.protocol || "tcp").toUpperCase(),
     `${p.parallel} 并发`,
-    `${p.duration} 秒`,
+    `${p.direction === "sequential" ? "每方向 " : ""}${p.duration} 秒`,
     DIRECTION_LABEL[p.direction] || p.direction,
   ];
   if (p.protocol === "udp") {
     parts.push(p.udpBandwidthMbps > 0 ? `目标 ${p.udpBandwidthMbps} Mbps` : "不限速");
   }
   return parts.join(" / ");
+}
+
+export function timeAgo(ms: number, now: number): string {
+  const seconds = Math.max(0, Math.floor((now - ms) / 1000));
+  if (seconds < 60) return "刚刚";
+  const minutes = Math.floor(seconds / 60);
+  const hours = Math.floor(minutes / 60);
+  const days = Math.floor(hours / 24);
+  if (days) return days + " 天" + (hours % 24 ? " " + hours % 24 + " 小时" : "") + "前";
+  if (hours) return hours + " 小时" + (minutes % 60 ? " " + minutes % 60 + " 分钟" : "") + "前";
+  return minutes + " 分钟前";
 }
 
 export function formatTime(ms: number): string {
@@ -89,11 +101,11 @@ export function summaryText(opts: {
   params: speedtest.Params;
   path?: speedtest.Candidate | null;
   summary?: speedtest.Summary | null;
-  verdict?: { label: string; headline: string; points: { text: string }[] } | null;
+  insight?: string;
 }): string {
-  const { a, b, params, path, summary, verdict } = opts;
+  const { a, b, params, path, summary, insight } = opts;
   const lines = [
-    `网络测速 ${endpointLabel(a)} → ${endpointLabel(b)}`,
+    `网络测速 ${endpointLabel(a)} ⇄ ${endpointLabel(b)}`,
     `参数：${paramsText(params)}`,
   ];
   if (path) {
@@ -110,19 +122,17 @@ export function summaryText(opts: {
       lines.push(`重传 ${summary.retransmits}`);
     }
   }
-  if (verdict) {
-    lines.push("", `评价：${verdict.label}，${verdict.headline}`, ...verdict.points.map((p) => `- ${p.text}`));
-  }
+  if (insight) lines.push(insight);
   return lines.join("\n");
 }
 
-/** 固定的 iperf3 默认配置：TCP、1 并发、10 秒、单向 A→B、端口 5201 */
+/** 固定测速配置：TCP、1 并发、每方向 10 秒、先正向再反向、端口 5201 */
 export function fixedParams(): speedtest.Params {
   return {
     protocol: "tcp",
     parallel: 1,
     duration: 10,
-    direction: "forward",
+    direction: "sequential",
     udpBandwidthMbps: 0,
     port: 5201,
     omit: 0,
