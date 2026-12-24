@@ -52,6 +52,21 @@ func Parse() ([]HostConfig, error) {
 }
 
 func ParseFile(path string) ([]HostConfig, error) {
+	return parseFile(path, map[string]bool{}, 0)
+}
+
+// parseFile 递归解析 ssh config，支持 Include（通配符、~ 与相对路径）。
+func parseFile(path string, seen map[string]bool, depth int) ([]HostConfig, error) {
+	if depth > 8 {
+		return nil, fmt.Errorf("ssh config Include 嵌套过深: %s", path)
+	}
+	abs, err := filepath.Abs(path)
+	if err == nil {
+		if seen[abs] {
+			return nil, nil
+		}
+		seen[abs] = true
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		// ~/.ssh/config 不存在时返回空列表而不是错误，让前端能正常启动
@@ -78,6 +93,16 @@ func ParseFile(path string) ([]HostConfig, error) {
 		key = strings.ToLower(key)
 
 		switch key {
+		case "include":
+			// Include 展开的文件按出现顺序插入；失败时不阻断主配置解析。
+			for _, p := range expandIncludePaths(value, filepath.Dir(path)) {
+				included, err := parseFile(p, seen, depth+1)
+				if err != nil {
+					continue
+				}
+				hosts = append(hosts, included...)
+			}
+			current = nil
 		case "host":
 			// 一个 Host 行可能有多个别名，分别建条目
 			for _, name := range strings.Fields(value) {
@@ -211,4 +236,21 @@ func matchGitDomain(s string) bool {
 		}
 	}
 	return false
+}
+
+// expandIncludePaths 展开 Include 的多个 pattern（空格分隔）。
+func expandIncludePaths(value, baseDir string) []string {
+	var out []string
+	for _, raw := range strings.Fields(value) {
+		p := expandPath(raw)
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(baseDir, p)
+		}
+		matches, err := filepath.Glob(p)
+		if err != nil || len(matches) == 0 {
+			continue
+		}
+		out = append(out, matches...)
+	}
+	return out
 }

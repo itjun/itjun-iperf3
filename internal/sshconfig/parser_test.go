@@ -1,6 +1,9 @@
 package sshconfig
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func TestIsGitHost(t *testing.T) {
 	cases := []struct {
@@ -20,5 +23,28 @@ func TestIsGitHost(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s: want %v got %v (host=%+v)", c.name, c.want, got, c.h)
 		}
+	}
+}
+
+func TestParseFileInclude(t *testing.T) {
+	dir := t.TempDir()
+	confDir := dir + "/config.d"
+	if err := os.MkdirAll(confDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(confDir+"/a.conf", []byte("Host included\n  HostName 10.0.0.9\n  User root\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	main := dir + "/config"
+	content := "Host direct\n  HostName 10.0.0.1\nInclude " + confDir + "/*.conf\nHost github.com\n  User git\n  HostName github.com\n"
+	if err := os.WriteFile(main, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hosts, err := ParseFile(main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hosts) != 3 || hosts[0].Name != "direct" || hosts[1].Name != "included" || hosts[1].HostName != "10.0.0.9" || hosts[2].Name != "github.com" {
+		t.Fatalf("unexpected hosts: %+v", hosts)
 	}
 }
