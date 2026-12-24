@@ -77,6 +77,30 @@ func TestParseBidir(t *testing.T) {
 	}
 }
 
+func TestLegacyBidirWithClientOnEitherSide(t *testing.T) {
+	p := Params{Direction: DirBidir}
+	p.Normalize()
+	clientA := newFlow(SideB, p.Direction)
+	clientB := newFlow(SideA, p.Direction)
+	for _, f := range []flow{clientA, clientB} {
+		args := strings.Join(clientArgs("127.0.0.1", 5201, p, f, false), " ")
+		if !strings.Contains(args, "--bidir") || strings.Contains(args, " -R") {
+			t.Fatalf("显式 bidir 应同时收发: %s", args)
+		}
+	}
+	a := feedFile(t, "tcp_bidir.jsonl", clientA)
+	b := feedFile(t, "tcp_bidir.jsonl", clientB)
+	x, y := a.Summary(), b.Summary()
+	if x.AB != y.BA || x.BA != y.AB || x.PeakAB != y.PeakBA || x.PeakBA != y.PeakAB {
+		t.Fatalf("切换客户端后平均值和峰值方向错误: %+v %+v", x, y)
+	}
+	for i, sample := range a.samples {
+		if sample.AB != b.samples[i].BA || sample.BA != b.samples[i].AB {
+			t.Fatalf("第 %d 个采样方向错误", i)
+		}
+	}
+}
+
 func TestParseUDPBidir(t *testing.T) {
 	sp := feedFile(t, "udp_bidir.jsonl", newFlow(SideB, DirBidir))
 	if len(sp.samples) == 0 || sp.samples[0].JitterMs <= 0 {

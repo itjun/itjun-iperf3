@@ -114,7 +114,7 @@ export interface Params {
     "duration": number;
 
     /**
-     * forward / reverse / bidir
+     * forward / reverse / bidir / sequential
      */
     "direction": string;
 
@@ -224,6 +224,10 @@ export interface Record {
  * Sample 一个采样点；吞吐单位 bit/s，方向相对 A、B
  */
 export interface Sample {
+    /**
+     * 分轮测速时标记方向，两轮各自从 0 计时
+     */
+    "direction"?: string;
     "t": number;
     "ab": number;
     "ba": number;

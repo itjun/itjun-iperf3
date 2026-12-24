@@ -10,9 +10,10 @@ import (
 
 // 方向（相对用户选的 A、B）
 const (
-	DirForward = "forward" // A→B
-	DirReverse = "reverse" // B→A
-	DirBidir   = "bidir"   // 双向同时
+	DirForward    = "forward"    // A→B
+	DirReverse    = "reverse"    // B→A
+	DirBidir      = "bidir"      // 双向同时
+	DirSequential = "sequential" // 先 A→B，再 B→A
 )
 
 // Params 测速参数
@@ -20,7 +21,7 @@ type Params struct {
 	Protocol         string  `json:"protocol"`         // tcp / udp
 	Parallel         int     `json:"parallel"`         // -P 1–64
 	Duration         int     `json:"duration"`         // -t 3–300 秒
-	Direction        string  `json:"direction"`        // forward / reverse / bidir
+	Direction        string  `json:"direction"`        // forward / reverse / bidir / sequential
 	UDPBandwidthMbps float64 `json:"udpBandwidthMbps"` // UDP 总目标带宽，0 表示不限
 	Port             int     `json:"port"`             // 0 表示 5201–5210 自动
 	Omit             int     `json:"omit"`             // -O 忽略开头秒数
@@ -39,9 +40,9 @@ func (p *Params) Normalize() {
 	p.Parallel = clampInt(p.Parallel, 1, 64, 1)
 	p.Duration = clampInt(p.Duration, 3, 300, 10)
 	switch p.Direction {
-	case DirForward, DirReverse, DirBidir:
+	case DirForward, DirReverse, DirBidir, DirSequential:
 	default:
-		p.Direction = DirForward
+		p.Direction = DirSequential
 	}
 	if p.UDPBandwidthMbps < 0 {
 		p.UDPBandwidthMbps = 0
@@ -145,6 +146,7 @@ func clientArgs(target string, port int, p Params, f flow, linuxClient bool) []s
 
 // Sample 一个采样点；吞吐单位 bit/s，方向相对 A、B
 type Sample struct {
+	Direction   string    `json:"direction,omitempty"` // 分轮测速时标记方向，两轮各自从 0 计时
 	T           float64   `json:"t"`
 	AB          float64   `json:"ab"`
 	BA          float64   `json:"ba"`

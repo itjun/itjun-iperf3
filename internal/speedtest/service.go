@@ -464,18 +464,67 @@ func (s *Service) runPair(ctx context.Context, runID string, pair int, ea, eb en
 		srv, cli = ea, eb
 	}
 	maxDur := time.Duration(p.Duration+p.Omit+30) * time.Second
-	port, handle, err := srv.startServer(ctx, p.Port, maxDur+30*time.Second)
+	serverTimeout := maxDur + 30*time.Second
+	if p.Direction == DirSequential {
+		serverTimeout += maxDur
+	}
+	port, handle, err := srv.startServer(ctx, p.Port, serverTimeout)
 	if err != nil {
 		return Summary{}, nil, fmt.Errorf("在 %s 上启动 iperf3 服务端失败：%v", srv.label(), err)
 	}
 	defer srv.stopServer(handle)
 
+	// 两次调用复用同一个监听端口，本机始终可以做客户端。
+	if p.Direction != DirSequential {
+		return s.runDirection(ctx, runID, pair, cli, path, p, port, maxDur)
+	}
+	p.Direction = DirForward
+	first, samples, err := s.runDirection(ctx, runID, pair, cli, path, p, port, maxDur)
+	if err != nil {
+		return Summary{}, samples, fmt.Errorf("A → B：%w", err)
+	}
+	if s.emit != nil {
+		s.emit(EventPath, PathEvent{RunID: runID, Index: pair, Kind: path.Kind, Status: PhaseRunning, Summary: &first})
+	}
+	if ctx.Err() != nil {
+		return first, samples, ctx.Err()
+	}
+	p.Direction = DirReverse
+	second, reverse, err := s.runDirection(ctx, runID, pair, cli, path, p, port, maxDur)
+	samples = append(samples, reverse...)
+	if err != nil {
+		return first, samples, fmt.Errorf("B → A：%w", err)
+	}
+	total := first
+	total.BA, total.PeakBA = second.BA, second.PeakBA
+	total.Seconds += second.Seconds
+	total.Retransmits += second.Retransmits
+	total.CPUClient = max(first.CPUClient, second.CPUClient)
+	total.CPUServer = max(first.CPUServer, second.CPUServer)
+	if first.RTTMs > 0 && second.RTTMs > 0 {
+		total.RTTMs = (first.RTTMs + second.RTTMs) / 2
+	} else {
+		total.RTTMs = max(first.RTTMs, second.RTTMs)
+	}
+	return total, samples, nil
+}
+
+func (s *Service) runDirection(ctx context.Context, runID string, pair int, cli endpoint, path Candidate, p Params, port int, maxDur time.Duration) (Summary, []Sample, error) {
+	if err := ctx.Err(); err != nil {
+		return Summary{}, nil, err
+	}
 	f := newFlow(path.Server, p.Direction)
 	args := clientArgs(path.Target.IP, port, p, f, cli.linux())
-	s.emitState(runID, PhaseRunning, fmt.Sprintf("测速中：%s → %s:%d", cli.label(), path.Target.IP, port))
+	direction := map[string]string{DirForward: "A → B", DirReverse: "B → A", DirBidir: "A ⇄ B"}
+	s.emitState(runID, PhaseRunning, "测速中："+direction[p.Direction])
 	sp := &streamParser{flow: f, trustRTT: cli.linux()}
-	err = cli.iperfStream(ctx, args, maxDur, func(line string) {
-		if smp := sp.Feed(line); smp != nil && s.emit != nil {
+	err := cli.iperfStream(ctx, args, maxDur, func(line string) {
+		smp := sp.Feed(line)
+		if smp == nil {
+			return
+		}
+		smp.Direction = p.Direction
+		if s.emit != nil {
 			s.emit(EventSample, SampleEvent{RunID: runID, Pair: pair, Sample: *smp})
 		}
 	})
@@ -489,7 +538,10 @@ func (s *Service) runPair(ctx context.Context, runID string, pair int, ea, eb en
 	if sp.errMsg != "" {
 		return sum, sp.samples, errors.New(udpHint(p, sp.errMsg))
 	}
-	if err != nil && sp.end == nil {
+	if sp.end == nil {
+		if err == nil {
+			err = errors.New("未收到 iperf3 结束报告")
+		}
 		return sum, sp.samples, err
 	}
 	return sum, sp.samples, nil
