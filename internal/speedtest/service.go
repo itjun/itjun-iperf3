@@ -1,5 +1,5 @@
-// Package speedtest 基于内置 iperf3 的网络测速：路径识别（局域网 / 广域网实测）、
-// 两机测速（实时采样经事件推送）、分组星型 / 全互测矩阵，以及本机历史记录。
+// Package speedtest 基于内置 iperf3 的两机网络测速：路径识别（内网 / 外网实测）、
+// 实时采样经事件推送，以及本机历史记录。
 package speedtest
 
 import (
@@ -20,7 +20,7 @@ import (
 const (
 	EventState  = "speedtest-state"
 	EventSample = "speedtest-sample"
-	EventBatch  = "speedtest-batch"
+	EventPath   = "speedtest-path"
 )
 
 // 阶段
@@ -43,11 +43,22 @@ type StateEvent struct {
 	RecordID string   `json:"recordId,omitempty"`
 }
 
-// SampleEvent 实时采样；Pair 为分组测速中的轮次下标，两机测速为 -1
+// SampleEvent 实时采样；Pair 为路径下标（0=内网，1=外网）
 type SampleEvent struct {
 	RunID  string `json:"runId"`
 	Pair   int    `json:"pair"`
 	Sample Sample `json:"sample"`
+}
+
+// PathEvent 单条路径（内网 / 外网）状态更新
+type PathEvent struct {
+	RunID   string     `json:"runId"`
+	Index   int        `json:"index"`
+	Kind    string     `json:"kind"`
+	Status  string     `json:"status"` // pending / running / done / failed / stopped
+	Message string     `json:"message,omitempty"`
+	Path    *Candidate `json:"path,omitempty"`
+	Summary *Summary   `json:"summary,omitempty"`
 }
 
 // Options 依赖注入
@@ -212,6 +223,9 @@ func (s *Service) DetectPaths(a, b string, port int) (PathReport, error) {
 	if err != nil {
 		return PathReport{}, err
 	}
+	if port == 0 {
+		port = 5201
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
 	infos, err := s.prepare(ctx, []endpoint{ea, eb})
@@ -301,17 +315,17 @@ func portText(port int) string {
 	if port > 0 {
 		return strconv.Itoa(port)
 	}
-	return "自动 5201–5210"
+	return "5201"
 }
 
 // ===== 两机测速 =====
 
-// StartRequest 两机测速请求；Server / Target 来自 DetectPaths 选中的候选
+// StartRequest 两机测速请求：Paths 为探测得到的可用路径（内网 / 外网，按顺序依次测）
 type StartRequest struct {
-	A      string    `json:"a"`
-	B      string    `json:"b"`
-	Path   Candidate `json:"path"`
-	Params Params    `json:"params"`
+	A      string      `json:"a"`
+	B      string      `json:"b"`
+	Paths  []Candidate `json:"paths"`
+	Params Params      `json:"params"`
 }
 
 // Start 启动两机测速（异步），返回任务 ID；进度经事件推送
@@ -319,8 +333,8 @@ func (s *Service) Start(req StartRequest) (string, error) {
 	if req.A == req.B {
 		return "", errors.New("A、B 不能是同一台主机")
 	}
-	if strings.TrimSpace(req.Path.Target.IP) == "" || (req.Path.Server != SideA && req.Path.Server != SideB) {
-		return "", errors.New("请先识别并选择测速路径")
+	if len(req.Paths) == 0 {
+		return "", errors.New("没有可用的测速路径")
 	}
 	ea, err := s.endpoint(req.A)
 	if err != nil {
@@ -330,8 +344,15 @@ func (s *Service) Start(req StartRequest) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if (req.Path.Server == SideA && ea.local()) || (req.Path.Server == SideB && eb.local()) {
-		return "", errors.New("本机只能作为客户端，请重新识别路径")
+	paths := make([]Candidate, 0, len(req.Paths))
+	for _, p := range req.Paths {
+		if strings.TrimSpace(p.Target.IP) == "" || (p.Server != SideA && p.Server != SideB) {
+			return "", errors.New("测速路径无效")
+		}
+		if (p.Server == SideA && ea.local()) || (p.Server == SideB && eb.local()) {
+			return "", errors.New("本机只能作为客户端，请重新识别路径")
+		}
+		paths = append(paths, p)
 	}
 	req.Params.Normalize()
 	id, ctx, err := s.begin()
@@ -344,26 +365,84 @@ func (s *Service) Start(req StartRequest) (string, error) {
 		rec := Record{
 			ID: id, Kind: KindPair, CreatedAt: time.Now().UnixMilli(),
 			A: ea.label(), B: eb.label(), AID: req.A, BID: req.B,
-			Params: req.Params, Path: &req.Path,
+			Params: req.Params,
 		}
-		sum, samples, err := s.runPair(ctx, id, -1, ea, eb, req.Path, req.Params)
-		rec.Samples = stripStreams(samples)
-		rec.Summary = &sum
+		results := make([]PathResult, 0, len(paths))
+		stopped := false
+		for i, path := range paths {
+			p := path
+			res := PathResult{Kind: p.Kind, Path: &p, Status: PhaseRunning}
+			s.emit(EventPath, PathEvent{RunID: id, Index: i, Kind: p.Kind, Status: PhaseRunning, Path: &p})
+			if stopped || ctx.Err() != nil {
+				res.Status = PhaseStopped
+				stopped = true
+				results = append(results, res)
+				s.emit(EventPath, PathEvent{RunID: id, Index: i, Kind: p.Kind, Status: PhaseStopped, Path: &p})
+				continue
+			}
+			if i > 0 {
+				s.emitState(id, PhaseRunning, "继续测试另一组路径")
+			}
+			sum, samples, err := s.runPair(ctx, id, i, ea, eb, p, req.Params)
+			res.Samples = stripStreams(samples)
+			res.Summary = &sum
+			switch {
+			case errors.Is(err, context.Canceled):
+				res.Status, res.Reason = PhaseStopped, "已停止"
+				stopped = true
+			case err != nil:
+				res.Status, res.Reason = PhaseFailed, err.Error()
+			default:
+				res.Status = PhaseDone
+			}
+			results = append(results, res)
+			s.emit(EventPath, PathEvent{
+				RunID: id, Index: i, Kind: p.Kind, Status: res.Status,
+				Message: res.Reason, Path: &p, Summary: res.Summary,
+			})
+			if i < len(paths)-1 {
+				// 给上一组 iperf3 服务端一点释放 5201 端口的时间
+				select {
+				case <-ctx.Done():
+				case <-time.After(400 * time.Millisecond):
+				}
+			}
+		}
+		rec.Results = results
+		if len(results) > 0 {
+			rec.Path = results[0].Path
+			rec.Summary = results[0].Summary
+			rec.Samples = results[0].Samples
+		}
+		doneCount, failedCount := 0, 0
+		for _, r := range results {
+			switch r.Status {
+			case PhaseDone:
+				doneCount++
+			case PhaseFailed:
+				failedCount++
+			}
+		}
 		phase, msg := PhaseDone, "测速完成"
 		switch {
-		case errors.Is(err, context.Canceled):
+		case stopped || ctx.Err() != nil:
 			phase, msg = PhaseStopped, "已停止"
-		case err != nil:
-			phase, msg = PhaseFailed, err.Error()
+		case doneCount == 0:
+			phase, msg = PhaseFailed, "所有路径测速失败"
+			if failedCount > 0 && results[0].Reason != "" {
+				msg = results[0].Reason
+			}
+		case failedCount > 0:
+			msg = "部分路径测速失败"
 		}
 		rec.Status, rec.Error = phase, ""
 		if phase == PhaseFailed {
 			rec.Error = msg
 		}
-		if len(samples) > 0 || phase == PhaseFailed {
+		if len(results) > 0 {
 			_ = s.history.Add(rec)
 		}
-		s.emit(EventState, StateEvent{RunID: id, Phase: phase, Message: msg, Summary: &sum, RecordID: rec.ID})
+		s.emit(EventState, StateEvent{RunID: id, Phase: phase, Message: msg, Summary: rec.Summary, RecordID: rec.ID})
 	}()
 	return id, nil
 }

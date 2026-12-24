@@ -6,10 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"itjun-iperf3/internal/appdata"
-	"itjun-iperf3/internal/groups"
 	"itjun-iperf3/internal/macui"
-	"itjun-iperf3/internal/panelstore"
 	"itjun-iperf3/internal/speedtest"
 	"itjun-iperf3/internal/sshd"
 	"itjun-iperf3/internal/windowmaterial"
@@ -27,17 +24,14 @@ const macInvisibleTitleBarHeight = 0
 // App 是应用核心对象：持有全部共享依赖。
 // 对外暴露的前端方法按域拆分为多个 v3 Service（Hosts / Groups / SpeedTest / System）。
 type App struct {
-	resources   Resources
-	sshMgr      *sshd.Manager
-	groups      *groups.Store
-	panelStore  *panelstore.Store
-	speedTest   *speedtest.Service
-	panelConfigMu sync.Mutex
+	resources Resources
+	sshMgr    *sshd.Manager
+	speedTest *speedtest.Service
 
 	app        *application.App
 	mainWindow *application.WebviewWindow
 
-	themeAppearance        macui.AppearanceMode // light / dark / auto，由前端设置同步
+	themeAppearance        macui.AppearanceMode // 外观固定跟随系统（auto）
 	themeMu                sync.Mutex
 	windowTheme            *windowThemeManager
 	themeStartupReady      bool
@@ -76,7 +70,6 @@ func NewApp(resources Resources) *application.App {
 		Description: "基于 iperf3 的网络测速",
 		Services: []application.Service{
 			application.NewService((*Hosts)(core)),
-			application.NewService((*Groups)(core)),
 			application.NewService((*SpeedTest)(core)),
 			application.NewService((*System)(core)),
 		},
@@ -152,8 +145,8 @@ func NewApp(resources Resources) *application.App {
 		})
 	}
 
-	// 启动默认浅色；前端加载设置后会再调 SetThemeAppearance
-	core.themeAppearance = macui.AppearanceLight
+	// 外观固定跟随系统
+	core.themeAppearance = macui.AppearanceAuto
 	macui.SetWindowAppearance(win, core.themeAppearance)
 
 	// 屏幕尺寸计算与主题初始化独立，前端确认后才显示窗口。
@@ -191,20 +184,6 @@ func NewApp(resources Resources) *application.App {
 			}
 		}
 	}()
-
-	if store, err := groups.NewStore(appdata.DirName); err != nil {
-		app.Logger.Error("初始化分组存储失败", "error", err)
-	} else {
-		core.groups = store
-	}
-	if store, err := panelstore.NewStore(appdata.DirName); err != nil {
-		app.Logger.Error("初始化 Panel 主机存储失败", "error", err)
-	} else {
-		core.panelStore = store
-		if err := core.bootstrapPanelState(); err != nil {
-			app.Logger.Error("初始化 Panel 主机模型失败", "error", err)
-		}
-	}
 
 	core.installMinimalMenu(app)
 

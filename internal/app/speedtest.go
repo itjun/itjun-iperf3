@@ -5,14 +5,19 @@ import (
 	"os"
 	"path/filepath"
 
+	"fmt"
+	"strings"
+
 	"itjun-iperf3/internal/appdata"
 	"itjun-iperf3/internal/speedtest"
+	"itjun-iperf3/internal/sshconfig"
+	"itjun-iperf3/internal/sshd"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-// SpeedTest 网络测速服务（内置 iperf3）：路径识别、两机测速、分组测速与历史。
-// 进度与实时采样经 speedtest-state / speedtest-sample / speedtest-batch 事件推送。
+// SpeedTest 网络测速服务（内置 iperf3）：路径识别、两机测速与历史。
+// 进度与实时采样经 speedtest-state / speedtest-sample / speedtest-path 事件推送。
 type SpeedTest App
 
 func (a *App) newSpeedTest() *speedtest.Service {
@@ -39,9 +44,6 @@ func (s *SpeedTest) svc() (*speedtest.Service, error) {
 	return s.speedTest, nil
 }
 
-// LocalID 「本机」端点的保留 ID
-func (s *SpeedTest) LocalID() string { return speedtest.LocalID }
-
 // DetectPaths 识别 A、B 之间的局域网 / 广域网路径（实测连通）；port 为 0 时自动
 func (s *SpeedTest) DetectPaths(a, b string, port int) (speedtest.PathReport, error) {
 	svc, err := s.svc()
@@ -58,15 +60,6 @@ func (s *SpeedTest) Start(req speedtest.StartRequest) (string, error) {
 		return "", err
 	}
 	return svc.Start(req)
-}
-
-// StartGroup 启动分组测速（星型 / 全互测矩阵），返回任务 ID
-func (s *SpeedTest) StartGroup(req speedtest.GroupRequest) (string, error) {
-	svc, err := s.svc()
-	if err != nil {
-		return "", err
-	}
-	return svc.StartGroup(req)
 }
 
 // Stop 停止进行中的任务
@@ -92,7 +85,7 @@ func (s *SpeedTest) ListHistory() []speedtest.HistoryItem {
 	return nil
 }
 
-// GetHistory 单条完整记录（含采样 / 分组轮次）
+// GetHistory 单条完整记录（含采样）
 func (s *SpeedTest) GetHistory(id string) (speedtest.Record, error) {
 	svc, err := s.svc()
 	if err != nil {
@@ -108,4 +101,33 @@ func (s *SpeedTest) DeleteHistory(id string) error {
 		return err
 	}
 	return svc.DeleteHistory(id)
+}
+
+// connectOptionFor 连接参数只从 ~/.ssh/config 解析，应用不再依赖任何 Panel / 分组数据。
+func (a *App) connectOptionFor(host string) (sshd.ConnectOption, error) {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return sshd.ConnectOption{}, fmt.Errorf("主机名不能为空")
+	}
+	hosts, err := sshconfig.Parse()
+	if err != nil {
+		return sshd.ConnectOption{}, err
+	}
+	for _, h := range hosts {
+		if h.Name == host {
+			return sshd.ConnectOption{
+				Host:          h.Name,
+				HostName:      h.HostName,
+				User:          h.User,
+				Port:          h.Port,
+				IdentityFile:  h.IdentityFile,
+				HostKeyAlgos:  h.HostKeyAlgos,
+				ProxyJump:     h.ProxyJump,
+				ProxyCommand:  h.ProxyCommand,
+				IdentityAgent: h.IdentityAgent,
+				ForwardAgent:  h.ForwardAgent,
+			}, nil
+		}
+	}
+	return sshd.ConnectOption{}, fmt.Errorf("未找到主机: %s", host)
 }

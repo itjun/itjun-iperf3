@@ -30,13 +30,13 @@ type Params struct {
 	Interval         float64 `json:"interval"`         // -i 0.5 / 1
 }
 
-// Normalize 夹紧到合法范围并补默认值
+// Normalize 夹紧到合法范围并补 iperf3 默认值
 func (p *Params) Normalize() {
 	p.Protocol = strings.ToLower(strings.TrimSpace(p.Protocol))
 	if p.Protocol != "udp" {
 		p.Protocol = "tcp"
 	}
-	p.Parallel = clampInt(p.Parallel, 1, 64, 4)
+	p.Parallel = clampInt(p.Parallel, 1, 64, 1)
 	p.Duration = clampInt(p.Duration, 3, 300, 10)
 	switch p.Direction {
 	case DirForward, DirReverse, DirBidir:
@@ -46,8 +46,8 @@ func (p *Params) Normalize() {
 	if p.UDPBandwidthMbps < 0 {
 		p.UDPBandwidthMbps = 0
 	}
-	if p.Port != 0 && (p.Port < 1024 || p.Port > 65535) {
-		p.Port = 0
+	if p.Port < 1024 || p.Port > 65535 {
+		p.Port = 5201
 	}
 	if p.Omit < 0 || p.Omit > 10 {
 		p.Omit = 0

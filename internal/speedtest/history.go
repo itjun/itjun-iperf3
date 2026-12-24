@@ -11,17 +11,14 @@ import (
 // 记录类型
 const (
 	KindPair = "pair"
-	KindStar = "star"
-	KindMesh = "mesh"
 )
 
 const historyMax = 200
 
-// PairResult 分组测速中的一轮
-type PairResult struct {
-	A       string     `json:"a"`
-	B       string     `json:"b"`
-	Status  string     `json:"status"` // pending / running / done / failed / nolan / stopped
+// PathResult 一次两机测速中单条路径（内网 / 外网）的结果
+type PathResult struct {
+	Kind    string     `json:"kind"`   // lan / wan
+	Status  string     `json:"status"` // done / failed / stopped
 	Reason  string     `json:"reason,omitempty"`
 	Path    *Candidate `json:"path,omitempty"`
 	Summary *Summary   `json:"summary,omitempty"`
@@ -43,29 +40,22 @@ type Record struct {
 	Path      *Candidate   `json:"path,omitempty"`
 	Summary   *Summary     `json:"summary,omitempty"`
 	Samples   []Sample     `json:"samples,omitempty"`
-	Group     string       `json:"group,omitempty"`
-	Hosts     []string     `json:"hosts,omitempty"`
-	Center    string       `json:"center,omitempty"`
-	Pairs     []PairResult `json:"pairs,omitempty"`
+	Results   []PathResult `json:"results,omitempty"`
 }
 
 // HistoryItem 列表行（不带采样序列）
 type HistoryItem struct {
-	ID        string     `json:"id"`
-	Kind      string     `json:"kind"`
-	CreatedAt int64      `json:"createdAt"`
-	Status    string     `json:"status"`
-	Error     string     `json:"error,omitempty"`
-	Params    Params     `json:"params"`
-	A         string     `json:"a,omitempty"`
-	B         string     `json:"b,omitempty"`
-	Path      *Candidate `json:"path,omitempty"`
-	Summary   *Summary   `json:"summary,omitempty"`
-	Group     string     `json:"group,omitempty"`
-	Center    string     `json:"center,omitempty"`
-	PairCount int        `json:"pairCount"`
-	PairOK    int        `json:"pairOk"`
-	AvgAB     float64    `json:"avgAB"` // 分组：成功轮次的平均吞吐
+	ID        string       `json:"id"`
+	Kind      string       `json:"kind"`
+	CreatedAt int64        `json:"createdAt"`
+	Status    string       `json:"status"`
+	Error     string       `json:"error,omitempty"`
+	Params    Params       `json:"params"`
+	A         string       `json:"a,omitempty"`
+	B         string       `json:"b,omitempty"`
+	Path      *Candidate   `json:"path,omitempty"`
+	Summary   *Summary     `json:"summary,omitempty"`
+	Results   []PathResult `json:"results,omitempty"`
 }
 
 // History 落盘到应用数据目录 speedtest_history.json，新记录在前
@@ -126,17 +116,12 @@ func (h *History) List() []HistoryItem {
 		it := HistoryItem{
 			ID: r.ID, Kind: r.Kind, CreatedAt: r.CreatedAt, Status: r.Status, Error: r.Error,
 			Params: r.Params, A: r.A, B: r.B, Path: r.Path, Summary: r.Summary,
-			Group: r.Group, Center: r.Center, PairCount: len(r.Pairs),
 		}
-		var sum float64
-		for _, p := range r.Pairs {
-			if p.Status == PhaseDone && p.Summary != nil {
-				it.PairOK++
-				sum += p.Summary.AB
-			}
-		}
-		if it.PairOK > 0 {
-			it.AvgAB = sum / float64(it.PairOK)
+		for _, res := range r.Results {
+			it.Results = append(it.Results, PathResult{
+				Kind: res.Kind, Status: res.Status, Reason: res.Reason,
+				Path: res.Path, Summary: res.Summary,
+			})
 		}
 		out = append(out, it)
 	}

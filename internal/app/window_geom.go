@@ -1,8 +1,8 @@
 package app
 
 import (
-	"itjun-iperf3/internal/appdata"
 	"encoding/json"
+	"itjun-iperf3/internal/appdata"
 	"os"
 	"path/filepath"
 	"sync"
@@ -18,9 +18,9 @@ const (
 
 type windowGeom struct {
 	// 保留旧版顶层字段，兼容原来的 window.json。
-	Width     int                      `json:"width"`
-	Height    int                      `json:"height"`
-	Main      *windowBounds            `json:"main,omitempty"`
+	Width  int           `json:"width"`
+	Height int           `json:"height"`
+	Main   *windowBounds `json:"main,omitempty"`
 }
 
 type windowBounds struct {
@@ -70,7 +70,6 @@ func loadMainWindowBounds() (windowBounds, bool) {
 	return legacy, true
 }
 
-
 func saveMainWindowBounds(bounds windowBounds) {
 	if !validWindowBounds(bounds) {
 		return
@@ -83,7 +82,6 @@ func saveMainWindowBounds(bounds windowBounds) {
 	g.Main = &bounds
 	writeWindowGeomLocked(g)
 }
-
 
 func validWindowBounds(bounds windowBounds) bool {
 	return bounds.Width >= windowMinW && bounds.Height >= windowMinH
