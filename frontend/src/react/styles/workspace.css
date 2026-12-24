@@ -77,6 +77,11 @@ html .workspace-sidebar .glass-chrome [data-moving] button[aria-current="page"] 
   padding-right: var(--window-controls-inset);
 }
 
+/* macOS 红绿灯浮在窗口左上角 40px 通栏内，侧栏标题让出红绿灯宽度，避免被遮挡。 */
+.react-root[data-os="mac"] .workspace-rail-heading {
+  padding-left: 84px;
+}
+
 /* 模块标题与页内标题可拖动窗口，交互控件仍可操作。 */
 .workspace-rail-heading,
 .uiux-page-tools,

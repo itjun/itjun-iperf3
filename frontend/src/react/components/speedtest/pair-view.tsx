@@ -1,36 +1,31 @@
-import { ArrowLeftRight, Copy, Play, RefreshCw, Square } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowLeftRight, ArrowRight, Check, Copy, Play, RefreshCw, Square, X } from "lucide-react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type speedtest } from "@/api";
-import { FlashNotices, Page } from "@/react/components/page";
-import { Button } from "@/react/components/ui/button";
-import { Switch } from "@/react/components/ui/switch";
+import { FlashNotices } from "@/react/components/page";
 import { Badge } from "@/react/components/ui/badge";
+import { Button } from "@/react/components/ui/button";
 import { useFlashMessage } from "@/react/lib/use-flash-message";
-import { useSession } from "@/react/state/session";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "../ui/dialog";
+import { SpeedGauge, SpeedTrend } from "./speed-gauge";
 import { copyText } from "@/utils/clipboard";
 import { formatErr } from "@/utils/format";
-import { EndpointPicker } from "./endpoint-picker";
+import { HostPicker } from "./host-picker";
 import {
-  LOCAL_ID,
   RELATION_LABEL,
-  defaultParams,
+  fixedParams,
+  formatBps,
+  formatMs,
   endpointLabel,
-  linkSidesText,
-  linkSpeedText,
-  paramsText,
   summaryText,
 } from "./format";
 import { LiveChart, StatStrip } from "./live-chart";
-import { ParamsForm } from "./params-form";
-import { TransferPath } from "./transfer-path";
-import { PathCards } from "./path-cards";
-import { isFinished, speedtestStore, useSpeedtestRun } from "./store";
+import { PathCards, StatusLed } from "./path-cards";
+import { isFinished, speedtestStore, useSpeedtestRun, type PathRunState } from "./store";
 import { evaluate } from "./verdict";
 import { VerdictPanel } from "./verdict-panel";
 
-const PARAMS_KEY = "ipannel.speedtest.params.v1";
-
 export const PHASE_LABEL: Record<string, string> = {
+  pending: "待测试",
   prepare: "准备中",
   provision: "上传 iperf3",
   probe: "探测路径",
@@ -47,32 +42,10 @@ export function phaseTone(phase: string): "ok" | "danger" | "neutral" | "accent"
   return "accent";
 }
 
-export function loadParams(key: string, duration: number): speedtest.Params {
-  try {
-    const raw = localStorage.getItem(key);
-    if (raw) return { ...defaultParams(duration), ...(JSON.parse(raw) as Partial<speedtest.Params>) };
-  } catch {
-    /* 坏数据回退默认 */
-  }
-  return defaultParams(duration);
-}
-
-/** 切走再回来保留选择与识别结果 */
-const cache: {
-  a: string;
-  b: string;
-  report: speedtest.PathReport | null;
-  selected: speedtest.Candidate | null;
-  prefillNonce: number;
-  /** 最近一次按链路上限自动填带宽的路径，切回页面时不重复覆盖手动修改 */
-  autoLinkKey: string;
-} = { a: LOCAL_ID, b: "", report: null, selected: null, prefillNonce: 0, autoLinkKey: "" };
-
-function defaultSelection(r: speedtest.PathReport): speedtest.Candidate | null {
-  if (r.decision === "wan") return r.wan.best ?? null;
-  if (r.decision === "lan" || r.decision === "choose") return r.lan.best ?? null;
-  return null;
-}
+export const PATH_KIND_LABEL: Record<string, string> = {
+  lan: "内网",
+  wan: "外网",
+};
 
 export function Section({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
   return (
@@ -86,114 +59,83 @@ export function Section({ title, extra, children }: { title: string; extra?: Rea
   );
 }
 
+const PARAMS = fixedParams();
+const PROBE_PORT = 5201;
+
+function availablePaths(report: speedtest.PathReport | null): speedtest.Candidate[] {
+  if (!report) return [];
+  const out: speedtest.Candidate[] = [];
+  if (report.lan?.available && report.lan.best) out.push(report.lan.best);
+  if (report.wan?.available && report.wan.best) out.push(report.wan.best);
+  return out;
+}
+
 export function PairView() {
-  const session = useSession();
   const flash = useFlashMessage();
   const run = useSpeedtestRun();
-  const [a, setA] = useState(cache.a);
-  const [b, setB] = useState(cache.b);
-  const [report, setReport] = useState(cache.report);
-  const [selected, setSelected] = useState(cache.selected);
+  const [a, setA] = useState("");
+  const [b, setB] = useState("");
+  const [report, setReport] = useState<speedtest.PathReport | null>(null);
   const [detecting, setDetecting] = useState(false);
-  const [params, setParams] = useState(() => loadParams(PARAMS_KEY, 10));
-  const [streams, setStreams] = useState(false);
+  const [showResult, setShowResult] = useState(false);
+  const [selected, setSelected] = useState(0);
   const seq = useRef(0);
   const isStopPending = useRef(false);
   const [isStopping, setIsStopping] = useState(false);
-
-  const pairRun = run && run.kind === "pair" ? run : null;
   const running = !!run && !isFinished(run.phase);
+  const paths = availablePaths(report);
+  const step = running ? 4 : !a ? 1 : !b ? 2 : paths.length ? 4 : 3;
+  const result = running || showResult ? run : null;
+  const active = running
+    ? run.paths.find(p => p.status === "running") ?? run.paths.find(p => p.status === "pending") ?? run.paths[run.paths.length - 1]
+    : result?.paths[selected];
 
   useEffect(() => {
-    Object.assign(cache, { a, b, report, selected });
-  }, [a, b, report, selected]);
-
-  useEffect(() => {
-    localStorage.setItem(PARAMS_KEY, JSON.stringify(params));
-  }, [params]);
-
-  const linkMbps = selected?.kind === "lan" ? selected.linkMbps || 0 : 0;
-  useEffect(() => {
-    if (!selected || !linkMbps) return;
-    const key = `${selected.server}|${selected.target.ip}|${linkMbps}`;
-    if (cache.autoLinkKey === key) return;
-    cache.autoLinkKey = key;
-    setParams((p) => ({ ...p, udpBandwidthMbps: linkMbps }));
-  }, [selected, linkMbps]);
-
-  const bandwidthExtra =
-    selected && linkMbps ? (
-      params.udpBandwidthMbps === linkMbps ? (
-        <span className="min-w-0 truncate text-xs text-muted" data-tip={linkSidesText(selected)}>
-          按链路上限 {linkSpeedText(linkMbps)} 自动填入
-        </span>
-      ) : (
-        <Button
-          variant="ghost"
-          size="sm"
-          disabled={running}
-          data-tip={linkSidesText(selected)}
-          onClick={() => setParams((p) => ({ ...p, udpBandwidthMbps: linkMbps }))}
-        >
-          按上限 {linkSpeedText(linkMbps)}
-        </Button>
-      )
-    ) : null;
-
-  useEffect(() => {
-    void api.speedtestActiveId().then((id) => {
+    void api.speedtestActiveId().then(id => {
       if (id && !speedtestStore.get()) speedtestStore.adopt(id);
     });
   }, []);
 
-  const detect = useCallback(
-    async (na: string, nb: string) => {
-      if (!na || !nb || na === nb) return;
-      const my = ++seq.current;
-      setDetecting(true);
-      setReport(null);
-      setSelected(null);
-      try {
-        const r = await api.speedtestDetect(na, nb, params.port);
-        if (my !== seq.current) return;
-        setReport(r);
-        setSelected(defaultSelection(r));
-      } catch (e) {
-        if (my === seq.current) flash.showError(formatErr(e));
-      } finally {
-        if (my === seq.current) setDetecting(false);
-      }
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [params.port],
-  );
+  function reset(first = "") {
+    if (speedtestStore.isRunning()) return;
+    seq.current++;
+    flash.clear();
+    setShowResult(false);
+    setDetecting(false);
+    setA(first);
+    setB("");
+    setReport(null);
+  }
 
-  const pick = (na: string, nb: string) => {
-    setA(na);
-    setB(nb);
-    if (na && nb && na !== nb && !running) void detect(na, nb);
-    else {
-      seq.current++;
-      setReport(null);
-      setSelected(null);
-      setDetecting(false);
+  async function detect(first: string, second: string) {
+    if (first === second || speedtestStore.isRunning()) return;
+    reset(first);
+    const request = seq.current;
+    setB(second);
+    setDetecting(true);
+    try {
+      const next = await api.speedtestDetect(first, second, PROBE_PORT);
+      if (request === seq.current) setReport(next);
+    } catch (error) {
+      if (request === seq.current) flash.showError(formatErr(error));
+    } finally {
+      if (request === seq.current) setDetecting(false);
     }
-  };
-
-  const prefill = session.speedtestPrefill;
-  useEffect(() => {
-    if (!prefill || prefill.nonce === cache.prefillNonce) return;
-    cache.prefillNonce = prefill.nonce;
-    if (prefill.a || prefill.b) pick(prefill.a || LOCAL_ID, prefill.b || "");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefill?.nonce]);
+  }
 
   async function start() {
-    if (!selected || speedtestStore.isRunning()) return;
+    if (!paths.length || detecting || speedtestStore.isRunning()) return;
     flash.clear();
-    speedtestStore.begin({ kind: "pair", a, b, params, path: selected });
+    setSelected(0);
+    setShowResult(true);
+    speedtestStore.begin({
+      a,
+      b,
+      params: PARAMS,
+      paths: paths.map((p) => ({ kind: p.kind, status: "pending", path: p, samples: [] })),
+    });
     try {
-      const id = await api.speedtestStart({ a, b, path: selected, params });
+      const id = await api.speedtestStart({ a, b, paths, params: PARAMS });
       speedtestStore.confirm(id);
     } catch (e) {
       speedtestStore.fail(formatErr(e));
@@ -202,11 +144,11 @@ export function PairView() {
   }
 
   async function stop() {
-    if (!pairRun?.id || isStopPending.current) return;
+    if (!run?.id || isStopPending.current) return;
     isStopPending.current = true;
     setIsStopping(true);
     try {
-      await api.speedtestStop(pairRun.id);
+      await api.speedtestStop(run.id);
     } catch (e) {
       flash.showError(formatErr(e));
     } finally {
@@ -215,135 +157,185 @@ export function PairView() {
     }
   }
 
-  async function copyResult() {
-    if (!pairRun?.params) return;
+  async function copyResult(pathState: PathRunState) {
+    if (!pathState.summary) return;
     await copyText(
       summaryText({
-        a: pairRun.a || "",
-        b: pairRun.b || "",
-        params: pairRun.params,
-        path: pairRun.path,
-        summary: pairRun.summary,
-        verdict: evaluate({ summary: pairRun.summary, protocol: pairRun.params.protocol, path: pairRun.path, params: pairRun.params }),
+        a,
+        b,
+        params: run?.params || PARAMS,
+        path: pathState.path,
+        summary: pathState.summary,
+        verdict: evaluate({
+          summary: pathState.summary,
+          protocol: PARAMS.protocol,
+          path: pathState.path,
+          params: run?.params || PARAMS,
+        }),
       }),
     );
     flash.showToast("已复制测速结果");
   }
 
-  const last = pairRun?.samples[pairRun.samples.length - 1];
-  const verdict =
-    pairRun?.phase === "done"
-      ? evaluate({ summary: pairRun.summary, protocol: pairRun.params?.protocol || "tcp", path: pairRun.path, params: pairRun.params })
-      : null;
-  const isPairRunning = !!pairRun && !isFinished(pairRun.phase);
-  const isMatchingRun = !!pairRun && (isPairRunning || (pairRun.a === a && pairRun.b === b && pairRun.params?.direction === params.direction && pairRun.params?.duration === params.duration));
-  const actions = isPairRunning ? (
-    <Button variant="secondary" onClick={stop} disabled={!pairRun?.id || isStopping}>
-      <Square className="size-4" />
-      {isStopping ? "正在停止…" : "停止测速"}
-    </Button>
-  ) : (
-    <Button variant="primary" onClick={start} disabled={!selected || detecting || running}>
-      <Play className="size-4" />
-      开始测速
-    </Button>
-  );
+  const phase = detecting ? "探测中…" : step === 3 ? "路径不可用"
+    : !result ? "准备就绪" : active?.summary ? "平均速率"
+    : result.phase === "running" ? "实时速率" : PHASE_LABEL[result.phase];
+  const kind = active ? PATH_KIND_LABEL[active.kind] : "";
+  const caption = result
+    ? [kind, running ? Math.floor(active?.samples[active.samples.length - 1]?.t ?? 0) + " / " + PARAMS.duration + " 秒" : PHASE_LABEL[active?.status ?? result.phase]].join(" ")
+    : "TCP　/　1 并发　/　10 秒";
 
   return (
-    <Page title="两机测速" actions={isPairRunning ? <Badge variant="accent">{PHASE_LABEL[pairRun.phase]}</Badge> : undefined}>
+    <div className="speed-content">
+      <nav className="speed-steps" aria-label="测速步骤">
+        {["发送端 A", "接收端 B", "探测路径", "测速"].map((label, index) => (
+          <Fragment key={label}>
+            {index > 0 && <i data-done={index < step} />}
+            <button disabled={running || index + 1 >= step} aria-current={index + 1 === step ? "step" : undefined}
+              onClick={() => index === 2 ? detect(a, b) : reset(index === 1 ? a : "")}>
+              <span>{index + 1 < step ? <Check size={15} /> : index + 1}</span>{label}
+            </button>
+          </Fragment>
+        ))}
+      </nav>
       <FlashNotices flash={flash} />
-      <div className="flex flex-col gap-section">
-        <Section title="端点">
-          <div className="flex flex-wrap items-center gap-3">
-            <span className="text-sm text-muted">A</span>
-            <EndpointPicker label="A 端" value={a} exclude={b} disabled={running} onChange={(v) => pick(v, b)} />
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label="交换 A、B"
-              data-tip="交换 A、B"
-              disabled={running || !b}
-              onClick={() => pick(b, a)}
-            >
-              <ArrowLeftRight className="size-4" />
-            </Button>
-            <span className="text-sm text-muted">B</span>
-            <EndpointPicker label="B 端" value={b} exclude={a} disabled={running} onChange={(v) => pick(a, v)} />
-            <Button
-              variant="secondary"
-              size="sm"
-              disabled={running || detecting || !a || !b || a === b}
-              onClick={() => void detect(a, b)}
-            >
-              <RefreshCw className="size-4" />
-              {detecting ? "识别中" : "重新识别"}
-            </Button>
+      {step <= 2 ? (
+        <>
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h1 className="shrink-0">选择 {step === 1 ? "A" : "B"} 主机</h1>
+            {step === 1 ? <span className="text-muted">发送端</span> :
+              <button className="truncate text-accent" onClick={() => reset()}>A　{endpointLabel(a)}　重选</button>}
           </div>
-        </Section>
+          <HostPicker key={step} exclude={a} onPick={id => step === 1 ? reset(id) : detect(a, id)} />
+        </>
+      ) : (
+        <div className="speed-test">
+          {a && b && <div className="speed-pair">
+            <button disabled={running} onClick={() => reset()} title={endpointLabel(a)}>{endpointLabel(a)}</button>
+            <ArrowRight className="shrink-0 text-accent" size={20} />
+            <button disabled={running} onClick={() => reset(a)} title={endpointLabel(b)}>{endpointLabel(b)}</button>
+            {!running && !detecting && <button className="swap" onClick={() => detect(b, a)}><ArrowLeftRight size={15} />交换方向</button>}
+          </div>}
+          <SpeedGauge phase={phase} caption={caption} path={active} />
+          {result && active ? (
+            <>
+              {result.paths.length > 1 && <div className="flex justify-center gap-4">
+                {result.paths.map((p, index) => (
+                  <button key={p.kind} disabled={running} className={p === active ? "text-accent" : "text-muted"}
+                    onClick={() => setSelected(index)}>
+                    {PATH_KIND_LABEL[p.kind]}　{p.summary ? formatBps(p.summary.ab) : PHASE_LABEL[p.status]}
+                  </button>
+                ))}
+              </div>}
+              <SpeedTrend path={active} duration={PARAMS.duration} />
+            </>
+          ) : (
+            <div className="flex flex-wrap justify-center gap-3">
+              {detecting ? "正在探测内网和外网路径…" : running ? run.message :
+                paths.length ? paths.map(p => (
+                  <span key={p.kind} className="flex items-center gap-2">
+                    <StatusLed on />{PATH_KIND_LABEL[p.kind]}　{p.target.ip}:{p.port || PROBE_PORT}
+                  </span>
+                )) : report?.message || "未找到可用路径，请检查主机连接后重试。"}
+            </div>
+          )}
+          {result && (active?.status === "failed" || result.phase === "failed") &&
+            <p className="mt-2 break-words text-danger">{active?.message || result.message}</p>}
+          <div className="speed-actions">
+            {running ? (
+              <Button variant="secondary" onClick={stop} disabled={!run.id || isStopping}>
+                <Square size={16} />{isStopping ? "正在停止…" : "停止测速"}
+              </Button>
+            ) : detecting ? (
+              <Button variant="ghost" onClick={() => reset(a)}>返回选择</Button>
+            ) : paths.length ? (
+              <Button variant="primary" onClick={start}><Play size={17} />{result ? "再次测速" : "开始测速"}</Button>
+            ) : (
+              <Button variant="secondary" onClick={() => detect(a, b)}><RefreshCw size={16} />重新探测</Button>
+            )}
+          </div>
+          {!running && !detecting && <div className="mt-2 flex justify-center gap-5 text-accent">
+            {result && <button onClick={() => reset()}>重选主机</button>}
+            {active?.summary && <button onClick={() => copyResult(active)}>复制结果</button>}
+            {report && <Dialog>
+              <DialogTrigger>{result ? "测速详情" : "路径详情"}</DialogTrigger>
+              <DialogContent className="w-[min(780px,94vw)]" aria-describedby={undefined}>
+                <div className="mb-3 flex items-center justify-between">
+                  <DialogTitle>{endpointLabel(a)} → {endpointLabel(b)}</DialogTitle>
+                  <DialogClose className="speed-icon" aria-label="关闭详情"><X size={18} /></DialogClose>
+                </div>
+                <div className="flex flex-col gap-4">
+                  {result?.paths.map(p => <PathResultPanel key={p.kind} pathState={p} params={PARAMS} onCopy={() => copyResult(p)} />)}
+                  <PathCards report={report} />
+                </div>
+              </DialogContent>
+            </Dialog>}
+          </div>}
+        </div>
+      )}
+    </div>
+  );
+}
 
-        <Section title="路径" extra={detecting ? <span className="text-xs text-muted">正在读取网卡并探测连通性…</span> : null}>
-          <TransferPath a={isPairRunning ? pairRun.a || "" : a} b={isPairRunning ? pairRun.b || "" : b}
-            direction={isMatchingRun ? pairRun.params?.direction || "" : params.direction}
-            phase={isMatchingRun ? pairRun.phase : detecting ? "probe" : undefined}
-            status={isMatchingRun ? PHASE_LABEL[pairRun.phase] || pairRun.phase : detecting ? "识别中" : undefined}
-            duration={isMatchingRun ? pairRun.params?.duration || 0 : params.duration}
-            elapsed={isMatchingRun ? last?.t || 0 : 0} action={isPairRunning ? actions : undefined} />
-          {report ? (
-            <PathCards report={report} selected={selected} onSelect={setSelected} disabled={running} />
-          ) : null}
-        </Section>
+function PathResultPanel({
+  pathState,
+  params,
+  onCopy,
+}: {
+  pathState: PathRunState;
+  params: speedtest.Params;
+  onCopy: () => void;
+}) {
+  const title = PATH_KIND_LABEL[pathState.kind] || pathState.kind || "测速";
+  const done = pathState.status === "done";
+  const verdict =
+    done && pathState.summary
+      ? evaluate({ summary: pathState.summary, protocol: params.protocol, path: pathState.path, params })
+      : null;
+  const pathInfo = pathState.path
+    ? `${RELATION_LABEL[pathState.path.relation] || pathState.path.relation} ${pathState.path.target.ip}`
+    : "";
 
-        <Section title="参数">
-          <ParamsForm value={params} onChange={setParams} disabled={running} bandwidthExtra={bandwidthExtra} />
-          {!isPairRunning ? <div className="flex items-center justify-end gap-3 pt-3">
-            <span className="text-xs text-muted">{running ? "另一个测速任务正在运行" : !b ? "请先选择 B 端" : detecting ? "正在识别路径" : !selected ? "请选择可用路径" : ""}</span>{actions}
-          </div> : null}
-        </Section>
-
-        {pairRun ? (
-          <Section
-            title="实时"
-            extra={
-              <>
-                <Badge variant={phaseTone(pairRun.phase)}>{PHASE_LABEL[pairRun.phase] || pairRun.phase}</Badge>
-                <span className="min-w-0 truncate text-xs text-muted">
-                  {pairRun.a ? `${endpointLabel(pairRun.a)} ⇄ ${endpointLabel(pairRun.b || "")}` : ""}
-                  {pairRun.path ? `　${RELATION_LABEL[pairRun.path.relation] || pairRun.path.relation} ${pairRun.path.target.ip}` : ""}
-                  {pairRun.params ? `　${paramsText(pairRun.params)}` : ""}
-                </span>
-                <span className="ml-auto flex items-center gap-3">
-                  {pairRun.params && last ? (
-                    <span className="text-xs text-muted tabular-nums">
-                      {Math.min(last.t, pairRun.params.duration).toFixed(0)} / {pairRun.params.duration} 秒
-                    </span>
-                  ) : null}
-                  <Switch checked={streams} onChange={setStreams}>
-                    分流
-                  </Switch>
-                  {pairRun.phase === "done" ? (
-                    <Button variant="ghost" size="sm" onClick={copyResult}>
-                      <Copy className="size-4" />
-                      复制结果
-                    </Button>
-                  ) : null}
-                </span>
-              </>
-            }
-          >
-            {pairRun.message && pairRun.phase !== "running" && pairRun.phase !== "done" ? (
-              <p className={pairRun.phase === "failed" ? "text-sm text-danger" : "text-sm text-muted"}>{pairRun.message}</p>
-            ) : null}
-            {verdict ? <VerdictPanel verdict={verdict} /> : null}
-            <StatStrip
-              samples={pairRun.samples}
-              summary={pairRun.summary}
-              protocol={pairRun.params?.protocol || "tcp"}
-              fallbackRtt={pairRun.path?.rttMs}
-            />
-            <LiveChart samples={pairRun.samples} streams={streams} />
-          </Section>
+  return (
+    <div className="flex min-w-0 flex-col gap-3 rounded-panel border border-line bg-raised p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <h4 className="text-sm font-semibold text-ink">{title}</h4>
+        <Badge variant={phaseTone(pathState.status)}>{PHASE_LABEL[pathState.status] || pathState.status}</Badge>
+        {pathInfo ? <span className="min-w-0 truncate text-xs text-muted">{pathInfo}</span> : null}
+        {done ? (
+          <Button variant="ghost" size="sm" className="ml-auto" onClick={onCopy}>
+            <Copy className="size-4" />
+            复制结果
+          </Button>
         ) : null}
       </div>
-    </Page>
+      {pathState.message && pathState.status !== "running" && pathState.status !== "done" ? (
+        <p className={pathState.status === "failed" ? "text-sm text-danger" : "text-sm text-muted"}>
+          {pathState.message}
+        </p>
+      ) : null}
+      {!done && pathState.status === "pending" ? (
+        <p className="text-sm text-muted">等待前一组路径测试完成…</p>
+      ) : null}
+      {verdict ? <VerdictPanel verdict={verdict} /> : null}
+      {pathState.samples.length || pathState.summary ? (
+        <>
+          <StatStrip
+            samples={pathState.samples}
+            summary={pathState.summary}
+            protocol={params.protocol}
+            fallbackRtt={pathState.path?.rttMs}
+          />
+          <LiveChart samples={pathState.samples} height={220} />
+        </>
+      ) : null}
+      {pathState.summary && done ? (
+        <p className="text-xs text-muted tabular-nums">
+          {pathState.summary.ab > 0 ? `A→B 平均 ${formatBps(pathState.summary.ab)}` : ""}
+          {pathState.summary.ba > 0 ? `　B→A 平均 ${formatBps(pathState.summary.ba)}` : ""}
+          {pathState.summary.rttMs > 0 ? `　RTT ${formatMs(pathState.summary.rttMs)}` : ""}
+        </p>
+      ) : null}
+    </div>
   );
 }

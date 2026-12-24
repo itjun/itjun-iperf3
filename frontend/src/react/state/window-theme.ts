@@ -1,7 +1,7 @@
 import { Events } from "@wailsio/runtime";
 import { api } from "@/api";
 import type { main } from "@/api";
-import { applySystemAppearanceHint, appearanceToNativeMode, readSettings } from "@/react/state/settings";
+import { APPEARANCE_NATIVE_MODE, applyAppearanceToDocument, applySystemAppearanceHint } from "@/react/state/appearance";
 
 export function isDesktopWindow(): boolean {
   const host = window as Window & { _wails?: { environment?: { OS?: string } } };
@@ -61,8 +61,9 @@ export function initializeWindowTheme(): () => void {
     }
     const refresh = async (attempt = 0) => {
       try {
-        // Colour mode is an independent saved preference; sync it before revealing the window.
-        await api.setThemeAppearance(appearanceToNativeMode(readSettings().appearance));
+        // 外观固定跟随系统，先同步原生窗口再显示。
+        await api.setThemeAppearance(APPEARANCE_NATIVE_MODE);
+        applyAppearanceToDocument();
         const state = await api.getWindowThemeState();
         if (!active()) return;
         applyLatest(state);

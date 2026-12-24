@@ -3,17 +3,14 @@
  * 所有后端调用统一走 wails3 generate bindings 生成的强类型绑定（frontend/bindings/）
  */
 import * as Hosts from "../../bindings/itjun-iperf3/internal/app/hosts";
-import * as Groups from "../../bindings/itjun-iperf3/internal/app/groups";
 import * as SpeedTest from "../../bindings/itjun-iperf3/internal/app/speedtest";
 import * as System from "../../bindings/itjun-iperf3/internal/app/system";
 
 export * as main from "../../bindings/itjun-iperf3/internal/app/models";
 export * as speedtest from "../../bindings/itjun-iperf3/internal/speedtest/models";
 export * as sshconfig from "../../bindings/itjun-iperf3/internal/sshconfig/models";
-export * as groups from "../../bindings/itjun-iperf3/internal/groups/models";
 
 import type { CancellablePromise } from "@wailsio/runtime";
-import type * as groups from "../../bindings/itjun-iperf3/internal/groups/models";
 import type * as main from "../../bindings/itjun-iperf3/internal/app/models";
 import type * as speedtest from "../../bindings/itjun-iperf3/internal/speedtest/models";
 import type * as sshconfig from "../../bindings/itjun-iperf3/internal/sshconfig/models";
@@ -32,40 +29,14 @@ async function must<T>(p: CancellablePromise<T | null>): Promise<T> {
 }
 
 const apiImpl = {
-  // ============ 主机 ============
+  // ============ 主机（只读 ~/.ssh/config） ============
   listHosts: (): Promise<sshconfig.HostConfig[]> => arr(Hosts.ListHosts()),
-  addHost: (input: main.AddHostInput): Promise<string> => str(Hosts.AddHost(input)),
-  updateHost: (input: main.UpdateHostInput): Promise<string> =>
-    str(Hosts.UpdateHost(input)),
-  deleteHost: async (name: string): Promise<void> => {
-    await Hosts.DeleteHost(name);
-  },
-  getHostPassword: (name: string): Promise<string> =>
-    str(Hosts.GetHostPassword(name)),
 
-  // ============ 分组 ============
-  listGroups: (): Promise<groups.Group[]> => arr(Groups.ListGroups()),
-  upsertGroup: async (g: groups.Group): Promise<void> => {
-    await Groups.UpsertGroup(g);
-  },
-  renameGroup: (id: string, newName: string): Promise<string> =>
-    str(Groups.RenameGroup(id, newName)),
-  previewDeleteGroup: (id: string): Promise<groups.DeleteStats> =>
-    must(Groups.PreviewDeleteGroup(id)),
-  deleteGroup: async (id: string): Promise<void> => {
-    await Groups.DeleteGroup(id);
-  },
-  assignHost: async (host: string, groupID: string): Promise<void> => {
-    await Groups.AssignHost(host, groupID);
-  },
-
-  // ============ 网络测速（内置 iperf3） ============
-  speedtestDetect: (a: string, b: string, port = 0): Promise<speedtest.PathReport> =>
+  // ============ 两机测速（内置 iperf3） ============
+  speedtestDetect: (a: string, b: string, port = 5201): Promise<speedtest.PathReport> =>
     must(SpeedTest.DetectPaths(a, b, port)),
   speedtestStart: (req: speedtest.StartRequest): Promise<string> =>
     str(SpeedTest.Start(req)),
-  speedtestStartGroup: (req: speedtest.GroupRequest): Promise<string> =>
-    str(SpeedTest.StartGroup(req)),
   speedtestStop: async (id: string): Promise<void> => {
     await SpeedTest.Stop(id);
   },

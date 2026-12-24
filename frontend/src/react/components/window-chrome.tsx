@@ -1,21 +1,11 @@
 /**
- * 窗口控制、拖动行为与打开设置快捷键。
+ * 窗口控制与拖动行为。
  * 窗口右上角（非 macOS）：最小化、最大化/还原、关闭。
  */
 
 import { Button } from "@/react/components/ui/button";
 import { useEffect, useState, type ReactNode } from "react";
 import { Window } from "@wailsio/runtime";
-import { useSession } from "@/react/state/session";
-import { isMacPlatform } from "@/react/lib/platform";
-
-function isTypingTarget(target: EventTarget | null) {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName;
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return true;
-  if (target.isContentEditable) return true;
-  return !!target.closest("input, textarea, select, [contenteditable='true'], .xterm, .cm-editor");
-}
 
 /** 顶栏里这些元素的双击交给自身（按钮/输入框/终端），不触最大化。 */
 const TOOLBAR_INTERACTIVE_SELECTOR =
@@ -42,23 +32,6 @@ export function useToolbarDoubleClickMaximize(enabled: boolean) {
     window.addEventListener("dblclick", onDoubleClick, { capture: true });
     return () => window.removeEventListener("dblclick", onDoubleClick, { capture: true });
   }, [enabled]);
-}
-
-/** 保留设置入口快捷键；全局历史导航和侧栏开关已移除。 */
-export function useSettingsShortcut() {
-  const session = useSession();
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.repeat || isTypingTarget(event.target) || event.altKey || event.shiftKey) return;
-      const isModifier = isMacPlatform() ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-      if (isModifier && event.code === "Comma") {
-        event.preventDefault();
-        session.openSettings(true);
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [session]);
 }
 
 function CaptionButton({

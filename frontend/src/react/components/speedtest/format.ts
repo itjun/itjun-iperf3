@@ -54,15 +54,15 @@ export function linkSpeedText(mbps: number | undefined): string {
   return v >= 1000 ? `${+(v / 1000).toFixed(1)}G` : `${v}M`;
 }
 
-/** 候选路径两端网卡速率：A 1G · B 2.5G（未知一端写「未知」） */
+/** 候选路径两端网卡速率：A 1G / B 2.5G（未知一端写「未知」） */
 export function linkSidesText(c: speedtest.Candidate): string {
   const server = linkSpeedText(c.target.speedMbps) || "未知";
   const client = linkSpeedText(c.clientAddr?.speedMbps) || "未知";
   const [a, b] = c.server === "a" ? [server, client] : [client, server];
-  return `A ${a} · B ${b}`;
+  return `A ${a} / B ${b}`;
 }
 
-/** 参数摘要：TCP · 4 并发 · 10 秒 · 正向 */
+/** 参数摘要：TCP / 4 并发 / 10 秒 / 正向 */
 export function paramsText(p: speedtest.Params): string {
   const parts = [
     (p.protocol || "tcp").toUpperCase(),
@@ -73,7 +73,7 @@ export function paramsText(p: speedtest.Params): string {
   if (p.protocol === "udp") {
     parts.push(p.udpBandwidthMbps > 0 ? `目标 ${p.udpBandwidthMbps} Mbps` : "不限速");
   }
-  return parts.join(" · ");
+  return parts.join(" / ");
 }
 
 export function formatTime(ms: number): string {
@@ -93,7 +93,7 @@ export function summaryText(opts: {
 }): string {
   const { a, b, params, path, summary, verdict } = opts;
   const lines = [
-    `网络测速 ${endpointLabel(a)} ⇄ ${endpointLabel(b)}`,
+    `网络测速 ${endpointLabel(a)} → ${endpointLabel(b)}`,
     `参数：${paramsText(params)}`,
   ];
   if (path) {
@@ -116,15 +116,16 @@ export function summaryText(opts: {
   return lines.join("\n");
 }
 
-export function defaultParams(duration = 10): speedtest.Params {
+/** 固定的 iperf3 默认配置：TCP、1 并发、10 秒、单向 A→B、端口 5201 */
+export function fixedParams(): speedtest.Params {
   return {
     protocol: "tcp",
-    parallel: 4,
-    duration,
+    parallel: 1,
+    duration: 10,
     direction: "forward",
-    udpBandwidthMbps: 1000,
-    port: 0,
-    omit: 1,
+    udpBandwidthMbps: 0,
+    port: 5201,
+    omit: 0,
     windowKB: 0,
     mss: 0,
     congestion: "",

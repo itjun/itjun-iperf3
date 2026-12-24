@@ -1,0 +1,143 @@
+.speed-shell {
+  display: flex;
+  flex-direction: column;
+  background: var(--color-surface);
+}
+.speed-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  height: 52px;
+  padding: 0 12px 0 18px;
+  border-bottom: 1px solid var(--color-line);
+}
+[data-os="mac"] .speed-toolbar { padding-left: 86px; }
+[data-os="linux"] .speed-toolbar .no-drag button { border-radius: 50%; width: 29px; margin-inline: 3px; background: var(--color-raised); }
+.speed-icon {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  color: var(--color-muted);
+  border-radius: 8px;
+}
+.speed-icon:enabled:hover, .host-row:enabled:hover, .speed-pair button:enabled:hover {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.speed-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 18px 0;
+  background: var(--color-surface);
+}
+.speed-content {
+  width: min(92%, clamp(610px, 52vw, 820px));
+  margin: auto;
+  font-size: clamp(13px, .96vw, 16px);
+}
+.speed-content h1 { font-size: clamp(24px, 1.8vw, 32px); font-weight: 650; }
+.speed-steps {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 680px;
+  margin: 0 auto clamp(20px, 4vh, 60px);
+}
+.speed-steps button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 550;
+  font-size: clamp(14px, 1vw, 17px);
+  color: var(--color-accent);
+}
+.speed-steps button:disabled:not([aria-current]) { color: var(--color-muted); }
+.speed-steps button:enabled:hover { text-decoration: underline; }
+.speed-steps span {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  border-radius: 50%;
+  background: var(--color-accent-soft);
+}
+.speed-steps [aria-current] span { background: var(--color-accent); color: var(--color-on-accent); }
+.speed-steps i { height: 1px; flex: 1; background: var(--color-line); }
+.speed-steps i[data-done="true"] { background: var(--color-accent); opacity: .45; }
+.host-list { --host-height: clamp(64px, 9vh, 100px); overflow: auto; max-height: min(53vh, 100vh - 390px); overscroll-behavior: contain; }
+.host-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: clamp(10px, 1.65vh, 24px) 12px;
+  text-align: left;
+  border-radius: 9px;
+}
+.host-list .host-row { height: var(--host-height); padding-block: 0; }
+.host-row strong { font-size: clamp(15px, 1.1vw, 19px); font-weight: 600; }
+.host-row + .host-row { border-top: 1px solid var(--color-line); border-radius: 0; }
+.host-row:disabled { opacity: .6; }
+.host-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.host-row[data-local="true"] { background: var(--color-accent-soft); border: 1px solid transparent; }
+.host-row[data-local="true"]:enabled:hover { border-color: var(--color-accent); }
+.host-row[data-local="true"] .host-icon { background: var(--color-surface); }
+.speed-test { text-align: center; }
+.speed-pair, .speed-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+.speed-pair { margin-bottom: 1vh; font-size: clamp(16px, 1.26vw, 22px); font-weight: 600; }
+.speed-pair button { padding: 4px 8px; border-radius: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.speed-pair .swap {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 5px;
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+  font-weight: 500;
+  font-size: 13px;
+}
+.speed-pair .swap:hover { outline: 1px solid var(--color-accent); }
+.speed-gauge {
+  width: min(90%, clamp(310px, 48vh, 620px));
+  margin: 0 auto 6px;
+  color: var(--color-accent);
+  text-anchor: middle;
+  fill: var(--color-muted);
+  font-size: 15px;
+}
+.speed-gauge .gauge-value { fill: var(--color-ink); font-weight: 610; font-size: 64px; letter-spacing: -2px; }
+.speed-gauge .gauge-phase { fill: var(--color-link); font-size: 17px; font-weight: 550; }
+.speed-trend { width: 90%; margin: auto; color: var(--color-accent); }
+.speed-trend svg { width: 100%; height: clamp(70px, 11vh, 156px); }
+.speed-actions { margin-top: 2vh; }
+.speed-actions button { min-width: 204px; height: 48px; border-radius: 10px; font-size: 16px; font-weight: 600; }
+@media (max-height: 760px) {
+  .speed-steps { margin-bottom: 18px; }
+  .speed-pair { margin-bottom: 0; }
+  .speed-gauge { width: 310px; }
+  .speed-trend svg { height: 70px; }
+  .host-row { padding-block: 10px; }
+}
+@media (min-height: 1050px) {
+  .speed-actions button { height: 56px; font-size: 18px; }
+  .speed-toolbar { height: 58px; }
+  .host-icon { width: 46px; height: 46px; }
+}

@@ -62,7 +62,7 @@ export function evaluate(opts: {
       grade: "poor",
       label: GRADE_LABEL.poor,
       headline: "没有测到任何数据",
-      points: [{ tone: "danger", text: "两台机器之间没传过去数据，可能是防火墙拦截或连接中途断开，换个端口或检查防火墙后再试。" }],
+      points: [{ tone: "danger", text: "两台机器之间没传过去数据，可能是防火墙拦截或连接中途断开，检查两端 5201 端口和防火墙后再试。" }],
     };
   }
 
@@ -174,7 +174,6 @@ export function evaluate(opts: {
 
   // 建议
   if (grade === "fair" || grade === "poor") {
-    if (!udp && (params?.parallel || 0) < 4) points.push({ tone: "info", text: "建议把并发数调到 4–8 再测一次，单条连接往往跑不满带宽。" });
     if (lan && !link) points.push({ tone: "info", text: "没读到网卡速率（可能是无线网或虚拟网卡），无线速度波动大，建议插网线再测。" });
     else if (lan) points.push({ tone: "info", text: "可以检查网线（建议超五类及以上）、交换机端口，以及两端网卡是否协商到了应有的速率。" });
   }

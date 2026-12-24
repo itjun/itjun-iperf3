@@ -140,8 +140,7 @@
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
     "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "WenQuanYi Micro Hei",
     "Helvetica Neue", Arial, system-ui, sans-serif;
-  /* 等宽：用户在设置里选了等宽字体时由 state/settings.tsx 写入 --app-font-mono，
-     没选就回落到系统等宽栈。board.css / local.css / code-surface.tsx 直接引用 var(--font-mono) 会一起跟着变。 */
+  /* 等宽：系统等宽字体栈 */
   --font-mono: var(
     --app-font-mono,
     ui-monospace,
@@ -290,8 +289,7 @@ html.board-http,
 .host-home-scroll-hint:hover {
   color: var(--color-ink);
 }
-:focus-visible,
-.settings-appearance input:focus-visible + .settings-appearance-frame {
+:focus-visible {
   outline-color: var(--color-accent-focus);
 }
 
@@ -330,20 +328,20 @@ html.board-http,
     color: var(--color-ink);
     color-scheme: light;
     accent-color: var(--color-accent);
-    font-family: var(--app-font-family, var(--font-sans));
-    font-size: var(--app-font-size, 14px);
+    font-family: var(--font-sans);
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   /* 挂在 body 上的下拉浮层（components/ui/popup.tsx）不在 .react-root 里，
-     字体、字号、色彩方案要自己接上，否则用户设置的字体 / 字号对它不生效。 */
+     字体、字号、色彩方案要自己接上。 */
   .react-popup {
     color: var(--color-ink);
     color-scheme: light;
-    font-family: var(--app-font-family, var(--font-sans));
-    font-size: var(--app-font-size, 14px);
+    font-family: var(--font-sans);
+    font-size: 14px;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
   }

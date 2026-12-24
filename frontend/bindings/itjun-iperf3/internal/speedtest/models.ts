@@ -78,28 +78,6 @@ export interface EndpointView {
 }
 
 /**
- * GroupRequest 分组测速请求
- */
-export interface GroupRequest {
-    /**
-     * 分组名（展示与历史用）
-     */
-    "group": string;
-    "hosts": string[] | null;
-
-    /**
-     * star / mesh
-     */
-    "mode": string;
-
-    /**
-     * 星型中心机
-     */
-    "center": string;
-    "params": Params;
-}
-
-/**
  * HistoryItem 列表行（不带采样序列）
  */
 export interface HistoryItem {
@@ -113,32 +91,7 @@ export interface HistoryItem {
     "b"?: string;
     "path"?: Candidate | null;
     "summary"?: Summary | null;
-    "group"?: string;
-    "center"?: string;
-    "pairCount": number;
-    "pairOk": number;
-
-    /**
-     * 分组：成功轮次的平均吞吐
-     */
-    "avgAB": number;
-}
-
-/**
- * PairResult 分组测速中的一轮
- */
-export interface PairResult {
-    "a": string;
-    "b": string;
-
-    /**
-     * pending / running / done / failed / nolan / stopped
-     */
-    "status": string;
-    "reason"?: string;
-    "path"?: Candidate | null;
-    "summary"?: Summary | null;
-    "samples"?: Sample[] | null;
+    "results"?: PathResult[] | null;
 }
 
 /**
@@ -216,6 +169,25 @@ export interface PathReport {
 }
 
 /**
+ * PathResult 一次两机测速中单条路径（内网 / 外网）的结果
+ */
+export interface PathResult {
+    /**
+     * lan / wan
+     */
+    "kind": string;
+
+    /**
+     * done / failed / stopped
+     */
+    "status": string;
+    "reason"?: string;
+    "path"?: Candidate | null;
+    "summary"?: Summary | null;
+    "samples"?: Sample[] | null;
+}
+
+/**
  * PathSummary 一类路径（局域网或广域网）的汇总，对应前端一张卡片
  */
 export interface PathSummary {
@@ -245,10 +217,7 @@ export interface Record {
     "path"?: Candidate | null;
     "summary"?: Summary | null;
     "samples"?: Sample[] | null;
-    "group"?: string;
-    "hosts"?: string[] | null;
-    "center"?: string;
-    "pairs"?: PairResult[] | null;
+    "results"?: PathResult[] | null;
 }
 
 /**
@@ -268,12 +237,12 @@ export interface Sample {
 }
 
 /**
- * StartRequest 两机测速请求；Server / Target 来自 DetectPaths 选中的候选
+ * StartRequest 两机测速请求：Paths 为探测得到的可用路径（内网 / 外网，按顺序依次测）
  */
 export interface StartRequest {
     "a": string;
     "b": string;
-    "path": Candidate;
+    "paths": Candidate[] | null;
     "params": Params;
 }
 

@@ -1,14 +1,12 @@
 /**
- * 测速任务的前端状态：模块级单例，切页 / 切模块后回来仍能看到进行中的曲线。
+ * 测速任务的前端状态：模块级单例，切页后回来仍能看到进行中的曲线。
  * 后端同一时间只跑一个任务，这里也只保存一份。
  */
 import { Events } from "@wailsio/runtime";
 import { useSyncExternalStore } from "react";
 import type { speedtest } from "@/api";
 
-export type RunKind = "pair" | "star" | "mesh";
-
-/** 与 internal/speedtest/service.go、batch.go 的事件结构对应 */
+/** 与 internal/speedtest/service.go 的事件结构对应 */
 type StateEvent = {
   runId: string;
   phase: string;
@@ -17,32 +15,36 @@ type StateEvent = {
   recordId?: string;
 };
 type SampleEvent = { runId: string; pair: number; sample: speedtest.Sample };
-type BatchEvent = {
-  batchId: string;
+type PathEvent = {
+  runId: string;
   index: number;
-  total: number;
-  pair?: speedtest.PairResult | null;
-  pairs?: speedtest.PairResult[] | null;
+  kind: string;
+  status: string;
+  message?: string;
+  path?: speedtest.Candidate | null;
+  summary?: speedtest.Summary | null;
+};
+
+export type PathRunState = {
+  kind: string;
+  status: string;
+  message?: string;
+  path?: speedtest.Candidate | null;
+  samples: speedtest.Sample[];
+  summary?: speedtest.Summary | null;
 };
 
 export type RunState = {
   id: string;
-  kind: RunKind;
   /** prepare / provision / probe / running / done / failed / stopped */
   phase: string;
   message: string;
   startedAt: number;
-  a?: string;
-  b?: string;
-  group?: string;
+  a: string;
+  b: string;
   params?: speedtest.Params;
-  path?: speedtest.Candidate | null;
-  samples: speedtest.Sample[];
-  summary?: speedtest.Summary | null;
+  paths: PathRunState[];
   recordId?: string;
-  pairs: speedtest.PairResult[];
-  pairIndex: number;
-  pairSamples: speedtest.Sample[];
 };
 
 const FINISHED = new Set(["done", "failed", "stopped"]);
@@ -82,37 +84,32 @@ function ensureSubscribed() {
       ...state,
       phase: d.phase,
       message: d.message,
-      summary: d.summary ?? state.summary,
       recordId: d.recordId || state.recordId,
     });
   });
   Events.On("speedtest-sample", (ev: { data?: SampleEvent }) => {
     const d = ev?.data;
     if (!d || !accepts(d.runId) || !state) return;
-    if (d.pair >= 0) {
-      const pairSamples = d.pair === state.pairIndex ? [...state.pairSamples, d.sample] : [d.sample];
-      set({ ...state, pairIndex: d.pair, pairSamples });
-    } else {
-      set({ ...state, samples: [...state.samples, d.sample] });
-    }
+    if (d.pair < 0) return;
+    const paths = state.paths.slice();
+    const target = paths[d.pair] || { kind: "", status: "running", samples: [] };
+    paths[d.pair] = { ...target, samples: [...target.samples, d.sample] };
+    set({ ...state, paths });
   });
-  Events.On("speedtest-batch", (ev: { data?: BatchEvent }) => {
+  Events.On("speedtest-path", (ev: { data?: PathEvent }) => {
     const d = ev?.data;
-    if (!d || !accepts(d.batchId) || !state) return;
-    if (d.index < 0) {
-      set({ ...state, pairs: d.pairs || [] });
-      return;
-    }
-    if (!d.pair) return;
-    const pairs = state.pairs.slice();
-    pairs[d.index] = d.pair;
-    const running = d.pair.status === "running";
-    set({
-      ...state,
-      pairs,
-      pairIndex: running ? d.index : state.pairIndex,
-      pairSamples: running && d.index !== state.pairIndex ? [] : state.pairSamples,
-    });
+    if (!d || !accepts(d.runId) || !state) return;
+    const paths = state.paths.slice();
+    const prev = paths[d.index] || { kind: d.kind, status: d.status, samples: [] };
+    paths[d.index] = {
+      ...prev,
+      kind: d.kind || prev.kind,
+      status: d.status,
+      message: d.message || prev.message,
+      path: d.path ?? prev.path,
+      summary: d.summary ?? prev.summary,
+    };
+    set({ ...state, paths });
   });
 }
 
@@ -120,7 +117,7 @@ export const speedtestStore = {
   get: () => state,
   isRunning: () => !!state && !FINISHED.has(state.phase),
   /** 发起前调用：清空上次结果并进入等待认领状态 */
-  begin(init: Omit<RunState, "id" | "phase" | "message" | "startedAt" | "samples" | "pairs" | "pairIndex" | "pairSamples">) {
+  begin(init: Pick<RunState, "a" | "b" | "params" | "paths">) {
     ensureSubscribed();
     pending = true;
     set({
@@ -129,10 +126,6 @@ export const speedtestStore = {
       phase: "prepare",
       message: "准备中",
       startedAt: Date.now(),
-      samples: [],
-      pairs: [],
-      pairIndex: -1,
-      pairSamples: [],
     });
   },
   /** Start 返回 ID 后确认 */
@@ -150,14 +143,12 @@ export const speedtestStore = {
     if (state?.id === id) return;
     set({
       id,
-      kind: "pair",
       phase: "running",
       message: "测速进行中",
       startedAt: Date.now(),
-      samples: [],
-      pairs: [],
-      pairIndex: -1,
-      pairSamples: [],
+      a: "",
+      b: "",
+      paths: [],
     });
   },
   subscribe(fn: () => void) {

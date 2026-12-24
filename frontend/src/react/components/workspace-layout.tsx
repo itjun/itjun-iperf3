@@ -1,45 +1,34 @@
 import type { ReactNode } from "react";
-import { ModuleRail } from "./module-rail";
-import { WorkspaceRail } from "./workspace-rail";
-import { useSettingsShortcut, useToolbarDoubleClickMaximize, WindowControls } from "./window-chrome";
+import { Gauge, History, X } from "lucide-react";
 import { detectAppOs } from "@/react/lib/platform";
-import { useSession } from "@/react/state/session";
+import { useToolbarDoubleClickMaximize, WindowControls } from "./window-chrome";
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from "./ui/dialog";
+import { HistoryView } from "./speedtest/history-view";
+import "../styles/speedtest.css";
 
-/** 三端共用纵向布局。 */
 export function WorkspaceLayout({ children }: { children: ReactNode }) {
-  const session = useSession();
   const appOs = detectAppOs();
-  const module = session.workspace;
   useToolbarDoubleClickMaximize(appOs === "linux");
-  useSettingsShortcut();
-
   return (
-    <div
-      className="react-root relative flex h-full min-h-0"
-      data-os={appOs}
-      data-module={module}
-    >
-      <ModuleRail />
-      <div
-        className="shell-columns relative grid min-h-0 min-w-0 flex-1 grid-rows-1"
-        style={{ gridTemplateColumns: "208px minmax(0, 1fr)" }}
-      >
-        <div className="workspace-sidebar flex min-h-0 min-w-0 shrink-0 border-r border-line bg-sidebar">
-          <WorkspaceRail />
-        </div>
-        <section
-          className="shell-content relative flex min-h-0 min-w-0 flex-col"
-        >
-          {appOs === "mac" ? null : (
-            <div className="shell-window-controls bg-surface in-data-workspace-toolbar:bg-transparent shell-toolbar box-border h-10 min-h-10 max-h-10 shrink-0 py-0 absolute top-0 right-0 z-30 flex items-center pr-1">
-              <WindowControls />
+    <div className="react-root speed-shell" data-os={appOs}>
+      <header className="shell-app-toolbar drag-region speed-toolbar">
+        <Gauge className="size-6 text-accent" />
+        <strong className="flex-1 text-base">网络测速</strong>
+        <Dialog>
+          <DialogTrigger className="speed-icon" aria-label="测速历史" title="测速历史">
+            <History size={21} />
+          </DialogTrigger>
+          <DialogContent className="flex h-[min(760px,85vh)] w-[min(960px,94vw)] flex-col p-0" aria-describedby={undefined}>
+            <div className="flex items-center justify-between border-b border-line px-4 py-2">
+              <DialogTitle>测速历史</DialogTitle>
+              <DialogClose className="speed-icon" aria-label="关闭历史"><X size={18} /></DialogClose>
             </div>
-          )}
-          <main className="glass-chrome-main relative flex min-h-0 min-w-0 flex-1">
-            <div className="relative min-h-0 min-w-0 flex-1">{children}</div>
-          </main>
-        </section>
-      </div>
+            <div className="min-h-0 flex-1"><HistoryView /></div>
+          </DialogContent>
+        </Dialog>
+        {appOs !== "mac" && <div className="no-drag border-l border-line pl-2"><WindowControls /></div>}
+      </header>
+      <main className="speed-body">{children}</main>
     </div>
   );
 }
