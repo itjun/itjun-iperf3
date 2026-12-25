@@ -23,7 +23,7 @@
   border-radius: 8px;
 }
 .speed-icon:enabled:hover, .host-row:enabled:hover, .path-tabs button:enabled:hover {
-  color: var(--color-accent);
+  color: var(--color-item-selected-text);
   background: var(--color-accent-soft);
 }
 .speed-body {
@@ -53,7 +53,7 @@
   gap: 7px;
   font-weight: 550;
   font-size: clamp(14px, 1vw, 17px);
-  color: var(--color-accent);
+  color: var(--color-item-selected-text);
 }
 .speed-steps button:disabled:not([aria-current]) { color: var(--color-muted); }
 .speed-steps button:enabled:hover { text-decoration: underline; }
@@ -89,11 +89,11 @@
   width: 38px;
   height: 38px;
   border-radius: 10px;
-  color: var(--color-accent);
+  color: var(--color-item-selected-text);
   background: var(--color-accent-soft);
 }
 .host-row[data-local="true"] { background: var(--color-accent-soft); border: 1px solid transparent; }
-.host-row[data-local="true"]:enabled:hover { border-color: var(--color-accent); }
+.host-row[data-local="true"]:enabled:hover { border-color: var(--color-item-selected-text); }
 .host-row[data-local="true"] .host-icon { background: var(--color-surface); }
 .speed-test { text-align: center; }
 .speed-body[hidden] { display: none; }
@@ -110,7 +110,7 @@
 }
 .path-tabs { margin-bottom: 12px; }
 .path-tabs button { border-radius: 8px; padding: 5px 12px; }
-.path-tabs [aria-pressed="true"] { background: var(--color-accent-soft); color: var(--color-accent); }
+.path-tabs [aria-pressed="true"] { background: var(--color-accent-soft); color: var(--color-item-selected-text); }
 .direction-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -119,9 +119,8 @@
   margin: 0 auto 12px;
 }
 .direction-grid[data-single="true"] { grid-template-columns: minmax(0, 1fr); max-width: 620px; }
-.direction { --direction: var(--color-accent); }
-.direction[data-dir="ba"] { --direction: #008369; }
-.dark .direction[data-dir="ba"] { --direction: #85adff; }
+.direction { --direction: var(--color-chart-1); --direction-text: var(--color-link); }
+.direction[data-dir="ba"] { --direction: var(--color-io-read); --direction-text: var(--direction); }
 .direction h2, .history-host {
   display: flex;
   align-items: center;
@@ -131,7 +130,7 @@
 .direction h2 {
   justify-content: center;
   margin-bottom: 1.5vh;
-  color: var(--direction);
+  color: var(--direction-text);
   font-size: clamp(17px, 1.35vw, 23px);
   font-weight: 600;
 }
@@ -152,7 +151,7 @@
   font-size: 15px;
 }
 .speed-gauge .gauge-value { fill: var(--color-ink); font-weight: 610; font-size: 59px; letter-spacing: -2px; }
-.speed-gauge .gauge-phase { fill: currentColor; font-size: 19px; font-weight: 550; }
+.speed-gauge .gauge-phase { fill: var(--direction-text); font-size: 19px; font-weight: 550; }
 .speed-trend { width: 90%; margin: auto; color: var(--direction); }
 .speed-trend svg { width: 100%; height: clamp(70px, 11vh, 156px); }
 .speed-actions { margin-top: 2vh; }
